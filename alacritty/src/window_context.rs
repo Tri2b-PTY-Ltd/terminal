@@ -175,6 +175,16 @@ impl WindowContext {
         let mut pty_config = config.pty_config();
         options.terminal_options.override_pty_config(&mut pty_config);
 
+        #[cfg(unix)]
+        if options.terminal_options.tmux {
+            let command = options.terminal_options.command();
+            let program = command.as_ref().or_else(|| config.shell_program());
+            pty_config.shell = Some(crate::tmux::shell(display.window.id().into(), program)?);
+            // A window opened from an existing tmux pane starts its own isolated session.
+            pty_config.env.insert(String::from("TMUX"), String::new());
+            pty_config.env.insert(String::from("TMUX_PANE"), String::new());
+        }
+
         let preserve_title = options.window_identity.title.is_some();
 
         info!(

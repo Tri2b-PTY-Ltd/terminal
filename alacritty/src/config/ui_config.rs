@@ -127,9 +127,14 @@ impl UiConfig {
         }
     }
 
+    /// Configured terminal shell, including the deprecated top-level setting.
+    pub fn shell_program(&self) -> Option<&Program> {
+        self.terminal.shell.as_ref().or(self.shell.as_ref())
+    }
+
     /// Derive [`PtyOptions`] from the config.
     pub fn pty_config(&self) -> PtyOptions {
-        let shell = self.terminal.shell.clone().or_else(|| self.shell.clone()).map(Into::into);
+        let shell = self.shell_program().cloned().map(Into::into);
         let working_directory =
             self.working_directory.clone().or_else(|| self.general.working_directory.clone());
         PtyOptions {

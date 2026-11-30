@@ -163,6 +163,12 @@ pub struct TerminalOptions {
     #[clap(long)]
     pub hold: bool,
 
+    /// Start an isolated tmux session with focus-follows-mouse panes (requires tmux 3.7+).
+    #[cfg(unix)]
+    #[clap(long)]
+    #[serde(default)]
+    pub tmux: bool,
+
     /// Command and args to execute (must be last argument).
     #[clap(short = 'e', long, allow_hyphen_values = true, num_args = 1..)]
     command: Vec<String>,

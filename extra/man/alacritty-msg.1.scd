@@ -26,6 +26,10 @@ making it possible to control Alacritty without directly accessing it.
 
 			Remain open after child process exits.
 
+		*--tmux*
+
+			Start an isolated session with tmux 3.7 or newer and focus-follows-mouse.
+
 	*OPTIONS*
 		*--working-directory* _<WORKING_DIRECTORY>_
 

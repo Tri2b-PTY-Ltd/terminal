@@ -79,6 +79,23 @@ On Windows, the config file will be looked for in:
 A guideline about contributing to Alacritty can be found in the
 [`CONTRIBUTING.md`](CONTRIBUTING.md) file.
 
+## tmux panes
+
+On Unix, run `alacritty --tmux` to open a window with an isolated session. This
+mode uses [tmux] 3.7 or newer from your PATH and starts with tmux's default
+bindings.
+
+- Press `Ctrl+b`, then `%`, to split the active pane side by side.
+- Press `Ctrl+b`, then `"`, to split the active pane into top and bottom panes.
+- Press `Ctrl+b`, then `x`, and confirm with `y` to close the active pane.
+  You can also type `exit` in its shell.
+- Move the pointer into a pane to focus it without clicking. Drag a border to
+  resize the panes.
+
+Use `alacritty msg create-window --tmux` to open a pane-enabled window in an
+existing Alacritty process. Closing or detaching from the window ends its tmux
+session and closes its panes.
+
 ## FAQ
 
 **_Is it really the fastest terminal emulator?_**
@@ -101,9 +118,8 @@ usecases.
 
 Alacritty has many great features, but not every feature from every other
 terminal. This could be for a number of reasons, but sometimes it's just not a
-good fit for Alacritty. This means you won't find things like tabs or splits
-(which are best left to a window manager or [terminal multiplexer][tmux]) nor
-niceties like a GUI config editor.
+good fit for Alacritty. The Tri2b fork provides optional [tmux panes](#tmux-panes)
+for split layouts.
 
 [tmux]: https://github.com/tmux/tmux
 
