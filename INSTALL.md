@@ -378,3 +378,16 @@ To install the completions for fish, from inside the fish shell, run
 mkdir -p $fish_complete_path[1]
 cp extra/completions/alacritty.fish $fish_complete_path[1]/alacritty.fish
 ```
+
+## Tri2b branch builds
+
+Updates to `tri2b/main`, including pull request merges, build release
+executables. Download them from the **Artifacts** section of the GitHub
+Actions run. Unix artifacts contain a tarball that preserves the executable
+bit. Windows artifacts contain `alacritty.exe`.
+
+Register dedicated self-hosted runners with the `tri2b-terminal` label and
+their default OS and architecture labels. The matrix expects Linux x64, macOS
+x64 and ARM64, and Windows x64 and ARM64. Install Git, Rust and Cargo for the
+matching native target, and the platform [build dependencies](#dependencies)
+on each runner. macOS runners also need Xcode Command Line Tools.
