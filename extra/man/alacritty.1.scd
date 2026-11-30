@@ -21,6 +21,12 @@ set of features with high performance.
 
 	Remain open after child process exits.
 
+*--tmux* (Unix only)
+
+	Start an isolated session with tmux 3.7 or newer and focus-follows-mouse.
+	Press Ctrl+b then % to split side by side, Ctrl+b then " to split top and
+	bottom, or Ctrl+b then x to close the active pane after confirmation.
+
 *--daemon*
 
 	Do not spawn an initial window.
