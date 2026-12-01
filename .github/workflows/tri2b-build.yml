@@ -53,15 +53,15 @@ jobs:
           targets: ${{ matrix.target }}
 
       - name: Build release executable
-        run: cargo build --locked --release --package alacritty --bin alacritty --target ${{ matrix.target }}
+        run: cargo build --locked --release --package triterm --bin triterm --target ${{ matrix.target }}
 
       - name: Archive Unix executable
         if: runner.os != 'Windows'
-        run: tar -czf alacritty.tar.gz -C target/${{ matrix.target }}/release alacritty
+        run: tar -czf triterm.tar.gz -C target/${{ matrix.target }}/release triterm
 
       - name: Upload executable
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: alacritty-${{ matrix.target }}-${{ github.sha }}
-          path: ${{ runner.os == 'Windows' && format('target/{0}/release/alacritty.exe', matrix.target) || 'alacritty.tar.gz' }}
+          name: triterm-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ runner.os == 'Windows' && format('target/{0}/release/triterm.exe', matrix.target) || 'triterm.tar.gz' }}
           if-no-files-found: error

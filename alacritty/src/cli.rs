@@ -17,9 +17,9 @@ use crate::config::ui_config::Program;
 use crate::config::window::{Class, Identity};
 use crate::logging::LOG_TARGET_IPC_CONFIG;
 
-/// CLI options for the main Alacritty executable.
+/// CLI options for the main Triterm executable.
 #[derive(Parser, Default, Debug)]
-#[clap(author, about, version = env!("VERSION"))]
+#[clap(name = "triterm", author, about, version = env!("VERSION"))]
 pub struct Options {
     /// Print all events to STDOUT.
     #[clap(long)]
@@ -546,12 +546,12 @@ mod tests {
         let mut clap = Options::command();
 
         for (shell, file) in &[
-            (Shell::Bash, "alacritty.bash"),
-            (Shell::Fish, "alacritty.fish"),
-            (Shell::Zsh, "_alacritty"),
+            (Shell::Bash, "triterm.bash"),
+            (Shell::Fish, "triterm.fish"),
+            (Shell::Zsh, "_triterm"),
         ] {
             let mut generated = Vec::new();
-            clap_complete::generate(*shell, &mut clap, "alacritty", &mut generated);
+            clap_complete::generate(*shell, &mut clap, "triterm", &mut generated);
             let generated = String::from_utf8_lossy(&generated);
 
             let mut completion = String::new();
@@ -563,11 +563,11 @@ mod tests {
 
         // NOTE: Use this to generate new completions.
         //
-        // let mut file = File::create("../extra/completions/alacritty.bash").unwrap();
-        // clap_complete::generate(Shell::Bash, &mut clap, "alacritty", &mut file);
-        // let mut file = File::create("../extra/completions/alacritty.fish").unwrap();
-        // clap_complete::generate(Shell::Fish, &mut clap, "alacritty", &mut file);
-        // let mut file = File::create("../extra/completions/_alacritty").unwrap();
-        // clap_complete::generate(Shell::Zsh, &mut clap, "alacritty", &mut file);
+        // let mut file = File::create("../extra/completions/triterm.bash").unwrap();
+        // clap_complete::generate(Shell::Bash, &mut clap, "triterm", &mut file);
+        // let mut file = File::create("../extra/completions/triterm.fish").unwrap();
+        // clap_complete::generate(Shell::Fish, &mut clap, "triterm", &mut file);
+        // let mut file = File::create("../extra/completions/_triterm").unwrap();
+        // clap_complete::generate(Shell::Zsh, &mut clap, "triterm", &mut file);
     }
 }

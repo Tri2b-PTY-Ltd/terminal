@@ -1,4 +1,4 @@
-TARGET = alacritty
+TARGET = triterm
 
 ASSETS_DIR = extra
 RELEASE_DIR = target/release
@@ -9,9 +9,9 @@ MANPAGE-CONFIG-BINDINGS = $(ASSETS_DIR)/man/alacritty-bindings.5.scd
 MANPAGE-ESCAPES = $(ASSETS_DIR)/man/alacritty-escapes.7.scd
 TERMINFO = $(ASSETS_DIR)/alacritty.info
 COMPLETIONS_DIR = $(ASSETS_DIR)/completions
-COMPLETIONS = $(COMPLETIONS_DIR)/_alacritty \
-	$(COMPLETIONS_DIR)/alacritty.bash \
-	$(COMPLETIONS_DIR)/alacritty.fish
+COMPLETIONS = $(COMPLETIONS_DIR)/_triterm \
+	$(COMPLETIONS_DIR)/triterm.bash \
+	$(COMPLETIONS_DIR)/triterm.fish
 
 APP_NAME = Triterm.app
 APP_TEMPLATE = $(ASSETS_DIR)/osx/Alacritty.app
@@ -21,7 +21,7 @@ APP_BINARY_DIR = $(APP_DIR)/$(APP_NAME)/Contents/MacOS
 APP_EXTRAS_DIR = $(APP_DIR)/$(APP_NAME)/Contents/Resources
 APP_COMPLETIONS_DIR = $(APP_EXTRAS_DIR)/completions
 
-DMG_NAME = Alacritty.dmg
+DMG_NAME = Triterm.dmg
 DMG_DIR = $(RELEASE_DIR)/osx
 
 vpath $(TARGET) $(RELEASE_DIR)
@@ -62,8 +62,8 @@ $(APP_NAME)-%: $(TARGET)-%
 	@codesign --force --deep --sign - "$(APP_DIR)/$(APP_NAME)"
 	@echo "Created '$(APP_NAME)' in '$(APP_DIR)'"
 
-dmg: $(DMG_NAME)-native ## Create an Alacritty.dmg
-dmg-universal: $(DMG_NAME)-universal ## Create a universal Alacritty.dmg
+dmg: $(DMG_NAME)-native ## Create a Triterm.dmg
+dmg-universal: $(DMG_NAME)-universal ## Create a universal Triterm.dmg
 $(DMG_NAME)-%: $(APP_NAME)-%
 	@echo "Packing disk image..."
 	@ln -sf /Applications $(DMG_DIR)/Applications

@@ -1,8 +1,8 @@
-#compdef alacritty
+#compdef triterm
 
 autoload -U is-at-least
 
-_alacritty() {
+_triterm() {
     typeset -A opt_args
     typeset -a _arguments_options
     local ret=1
@@ -37,14 +37,14 @@ _alacritty() {
 '--help[Print help]' \
 '-V[Print version]' \
 '--version[Print version]' \
-":: :_alacritty_commands" \
-"*::: :->alacritty" \
+":: :_triterm_commands" \
+"*::: :->triterm" \
 && ret=0
     case $state in
-    (alacritty)
+    (triterm)
         words=($line[1] "${words[@]}")
         (( CURRENT += 1 ))
-        curcontext="${curcontext%:*:*}:alacritty-command-$line[1]:"
+        curcontext="${curcontext%:*:*}:triterm-command-$line[1]:"
         case $line[1] in
             (msg)
 _arguments "${_arguments_options[@]}" : \
@@ -52,7 +52,7 @@ _arguments "${_arguments_options[@]}" : \
 '--socket=[IPC socket connection path override]:SOCKET:_files' \
 '-h[Print help]' \
 '--help[Print help]' \
-":: :_alacritty__msg_commands" \
+":: :_triterm__msg_commands" \
 "*::: :->msg" \
 && ret=0
 
@@ -60,7 +60,7 @@ _arguments "${_arguments_options[@]}" : \
     (msg)
         words=($line[1] "${words[@]}")
         (( CURRENT += 1 ))
-        curcontext="${curcontext%:*:*}:alacritty-msg-command-$line[1]:"
+        curcontext="${curcontext%:*:*}:triterm-msg-command-$line[1]:"
         case $line[1] in
             (create-window)
 _arguments "${_arguments_options[@]}" : \
@@ -99,7 +99,7 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (help)
 _arguments "${_arguments_options[@]}" : \
-":: :_alacritty__msg__help_commands" \
+":: :_triterm__msg__help_commands" \
 "*::: :->help" \
 && ret=0
 
@@ -107,7 +107,7 @@ _arguments "${_arguments_options[@]}" : \
     (help)
         words=($line[1] "${words[@]}")
         (( CURRENT += 1 ))
-        curcontext="${curcontext%:*:*}:alacritty-msg-help-command-$line[1]:"
+        curcontext="${curcontext%:*:*}:triterm-msg-help-command-$line[1]:"
         case $line[1] in
             (create-window)
 _arguments "${_arguments_options[@]}" : \
@@ -150,7 +150,7 @@ _arguments "${_arguments_options[@]}" : \
 ;;
 (help)
 _arguments "${_arguments_options[@]}" : \
-":: :_alacritty__help_commands" \
+":: :_triterm__help_commands" \
 "*::: :->help" \
 && ret=0
 
@@ -158,11 +158,11 @@ _arguments "${_arguments_options[@]}" : \
     (help)
         words=($line[1] "${words[@]}")
         (( CURRENT += 1 ))
-        curcontext="${curcontext%:*:*}:alacritty-help-command-$line[1]:"
+        curcontext="${curcontext%:*:*}:triterm-help-command-$line[1]:"
         case $line[1] in
             (msg)
 _arguments "${_arguments_options[@]}" : \
-":: :_alacritty__help__msg_commands" \
+":: :_triterm__help__msg_commands" \
 "*::: :->msg" \
 && ret=0
 
@@ -170,7 +170,7 @@ _arguments "${_arguments_options[@]}" : \
     (msg)
         words=($line[1] "${words[@]}")
         (( CURRENT += 1 ))
-        curcontext="${curcontext%:*:*}:alacritty-help-msg-command-$line[1]:"
+        curcontext="${curcontext%:*:*}:triterm-help-msg-command-$line[1]:"
         case $line[1] in
             (create-window)
 _arguments "${_arguments_options[@]}" : \
@@ -205,121 +205,121 @@ esac
 esac
 }
 
-(( $+functions[_alacritty_commands] )) ||
-_alacritty_commands() {
+(( $+functions[_triterm_commands] )) ||
+_triterm_commands() {
     local commands; commands=(
 'msg:Send a message to the Triterm socket' \
 'migrate:Migrate the configuration file' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
-    _describe -t commands 'alacritty commands' commands "$@"
+    _describe -t commands 'triterm commands' commands "$@"
 }
-(( $+functions[_alacritty__help_commands] )) ||
-_alacritty__help_commands() {
+(( $+functions[_triterm__help_commands] )) ||
+_triterm__help_commands() {
     local commands; commands=(
 'msg:Send a message to the Triterm socket' \
 'migrate:Migrate the configuration file' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
-    _describe -t commands 'alacritty help commands' commands "$@"
+    _describe -t commands 'triterm help commands' commands "$@"
 }
-(( $+functions[_alacritty__help__help_commands] )) ||
-_alacritty__help__help_commands() {
+(( $+functions[_triterm__help__help_commands] )) ||
+_triterm__help__help_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty help help commands' commands "$@"
+    _describe -t commands 'triterm help help commands' commands "$@"
 }
-(( $+functions[_alacritty__help__migrate_commands] )) ||
-_alacritty__help__migrate_commands() {
+(( $+functions[_triterm__help__migrate_commands] )) ||
+_triterm__help__migrate_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty help migrate commands' commands "$@"
+    _describe -t commands 'triterm help migrate commands' commands "$@"
 }
-(( $+functions[_alacritty__help__msg_commands] )) ||
-_alacritty__help__msg_commands() {
+(( $+functions[_triterm__help__msg_commands] )) ||
+_triterm__help__msg_commands() {
     local commands; commands=(
 'create-window:Create a new window in the same Triterm process' \
 'config:Update the Triterm configuration' \
 'get-config:Read runtime Triterm configuration' \
     )
-    _describe -t commands 'alacritty help msg commands' commands "$@"
+    _describe -t commands 'triterm help msg commands' commands "$@"
 }
-(( $+functions[_alacritty__help__msg__config_commands] )) ||
-_alacritty__help__msg__config_commands() {
+(( $+functions[_triterm__help__msg__config_commands] )) ||
+_triterm__help__msg__config_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty help msg config commands' commands "$@"
+    _describe -t commands 'triterm help msg config commands' commands "$@"
 }
-(( $+functions[_alacritty__help__msg__create-window_commands] )) ||
-_alacritty__help__msg__create-window_commands() {
+(( $+functions[_triterm__help__msg__create-window_commands] )) ||
+_triterm__help__msg__create-window_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty help msg create-window commands' commands "$@"
+    _describe -t commands 'triterm help msg create-window commands' commands "$@"
 }
-(( $+functions[_alacritty__help__msg__get-config_commands] )) ||
-_alacritty__help__msg__get-config_commands() {
+(( $+functions[_triterm__help__msg__get-config_commands] )) ||
+_triterm__help__msg__get-config_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty help msg get-config commands' commands "$@"
+    _describe -t commands 'triterm help msg get-config commands' commands "$@"
 }
-(( $+functions[_alacritty__migrate_commands] )) ||
-_alacritty__migrate_commands() {
+(( $+functions[_triterm__migrate_commands] )) ||
+_triterm__migrate_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty migrate commands' commands "$@"
+    _describe -t commands 'triterm migrate commands' commands "$@"
 }
-(( $+functions[_alacritty__msg_commands] )) ||
-_alacritty__msg_commands() {
-    local commands; commands=(
-'create-window:Create a new window in the same Triterm process' \
-'config:Update the Triterm configuration' \
-'get-config:Read runtime Triterm configuration' \
-'help:Print this message or the help of the given subcommand(s)' \
-    )
-    _describe -t commands 'alacritty msg commands' commands "$@"
-}
-(( $+functions[_alacritty__msg__config_commands] )) ||
-_alacritty__msg__config_commands() {
-    local commands; commands=()
-    _describe -t commands 'alacritty msg config commands' commands "$@"
-}
-(( $+functions[_alacritty__msg__create-window_commands] )) ||
-_alacritty__msg__create-window_commands() {
-    local commands; commands=()
-    _describe -t commands 'alacritty msg create-window commands' commands "$@"
-}
-(( $+functions[_alacritty__msg__get-config_commands] )) ||
-_alacritty__msg__get-config_commands() {
-    local commands; commands=()
-    _describe -t commands 'alacritty msg get-config commands' commands "$@"
-}
-(( $+functions[_alacritty__msg__help_commands] )) ||
-_alacritty__msg__help_commands() {
+(( $+functions[_triterm__msg_commands] )) ||
+_triterm__msg_commands() {
     local commands; commands=(
 'create-window:Create a new window in the same Triterm process' \
 'config:Update the Triterm configuration' \
 'get-config:Read runtime Triterm configuration' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
-    _describe -t commands 'alacritty msg help commands' commands "$@"
+    _describe -t commands 'triterm msg commands' commands "$@"
 }
-(( $+functions[_alacritty__msg__help__config_commands] )) ||
-_alacritty__msg__help__config_commands() {
+(( $+functions[_triterm__msg__config_commands] )) ||
+_triterm__msg__config_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty msg help config commands' commands "$@"
+    _describe -t commands 'triterm msg config commands' commands "$@"
 }
-(( $+functions[_alacritty__msg__help__create-window_commands] )) ||
-_alacritty__msg__help__create-window_commands() {
+(( $+functions[_triterm__msg__create-window_commands] )) ||
+_triterm__msg__create-window_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty msg help create-window commands' commands "$@"
+    _describe -t commands 'triterm msg create-window commands' commands "$@"
 }
-(( $+functions[_alacritty__msg__help__get-config_commands] )) ||
-_alacritty__msg__help__get-config_commands() {
+(( $+functions[_triterm__msg__get-config_commands] )) ||
+_triterm__msg__get-config_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty msg help get-config commands' commands "$@"
+    _describe -t commands 'triterm msg get-config commands' commands "$@"
 }
-(( $+functions[_alacritty__msg__help__help_commands] )) ||
-_alacritty__msg__help__help_commands() {
+(( $+functions[_triterm__msg__help_commands] )) ||
+_triterm__msg__help_commands() {
+    local commands; commands=(
+'create-window:Create a new window in the same Triterm process' \
+'config:Update the Triterm configuration' \
+'get-config:Read runtime Triterm configuration' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'triterm msg help commands' commands "$@"
+}
+(( $+functions[_triterm__msg__help__config_commands] )) ||
+_triterm__msg__help__config_commands() {
     local commands; commands=()
-    _describe -t commands 'alacritty msg help help commands' commands "$@"
+    _describe -t commands 'triterm msg help config commands' commands "$@"
+}
+(( $+functions[_triterm__msg__help__create-window_commands] )) ||
+_triterm__msg__help__create-window_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm msg help create-window commands' commands "$@"
+}
+(( $+functions[_triterm__msg__help__get-config_commands] )) ||
+_triterm__msg__help__get-config_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm msg help get-config commands' commands "$@"
+}
+(( $+functions[_triterm__msg__help__help_commands] )) ||
+_triterm__msg__help__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm msg help help commands' commands "$@"
 }
 
-if [ "$funcstack[1]" = "_alacritty" ]; then
-    _alacritty "$@"
+if [ "$funcstack[1]" = "_triterm" ]; then
+    _triterm "$@"
 else
-    compdef _alacritty alacritty
+    compdef _triterm triterm
 fi

@@ -1,12 +1,12 @@
 # Cargo Installation
 
-If you're just interested in the Alacritty binary and you don't need the
+If you're just interested in the Triterm binary and you don't need the
 [terminfo file](#terminfo), [desktop entry](#desktop-entry),
 [manual page](#manual-page) or [shell completions](#shell-completions), you can
 install it directly through cargo:
 
 ```sh
-cargo install alacritty
+cargo install --git https://github.com/Tri2b-PTY-Ltd/terminal --branch tri2b/main triterm
 ```
 
 Note that you will still need to install the dependencies for your OS of choice.
@@ -253,7 +253,7 @@ cargo build --release --no-default-features --features=wayland
 cargo build --release --no-default-features --features=x11
 ```
 
-If all goes well, this should place a binary at `target/release/alacritty`.
+If all goes well, this should place the Triterm binary at `target/release/triterm`.
 
 ### macOS
 
@@ -305,7 +305,7 @@ Many Linux and BSD distributions support desktop entries for adding applications
 to system menus. This will install the desktop entry for Alacritty:
 
 ```sh
-sudo cp target/release/alacritty /usr/local/bin # or anywhere else in $PATH
+sudo cp target/release/triterm /usr/local/bin # or anywhere else in $PATH
 sudo cp extra/logo/alacritty-term.svg /usr/share/pixmaps/Alacritty.svg
 sudo desktop-file-install extra/linux/Alacritty.desktop
 sudo update-desktop-database
@@ -336,7 +336,7 @@ To get automatic completions for Alacritty's flags and arguments you can install
 
 #### Zsh
 
-To install the completions for zsh, you can place the `extra/completions/_alacritty` file in any
+To install the completions for zsh, you can place the `extra/completions/_triterm` file in any
 directory referenced by `$fpath`.
 
 If you do not already have such a directory registered through your `~/.zshrc`, you can add one like this:
@@ -349,26 +349,26 @@ echo 'fpath+=${ZDOTDIR:-~}/.zsh_functions' >> ${ZDOTDIR:-~}/.zshrc
 Then copy the completion file to this directory:
 
 ```sh
-cp extra/completions/_alacritty ${ZDOTDIR:-~}/.zsh_functions/_alacritty
+cp extra/completions/_triterm ${ZDOTDIR:-~}/.zsh_functions/_triterm
 ```
 
 #### Bash
 
-To install the completions for bash, you can `source` the `extra/completions/alacritty.bash` file
+To install the completions for bash, you can `source` the `extra/completions/triterm.bash` file
 in your `~/.bashrc` file.
 
 If you do not plan to delete the source folder of alacritty, you can run
 
 ```sh
-echo "source $(pwd)/extra/completions/alacritty.bash" >> ~/.bashrc
+echo "source $(pwd)/extra/completions/triterm.bash" >> ~/.bashrc
 ```
 
 Otherwise you can copy it to the `~/.bash_completion` folder and source it from there:
 
 ```sh
 mkdir -p ~/.bash_completion
-cp extra/completions/alacritty.bash ~/.bash_completion/alacritty
-echo "source ~/.bash_completion/alacritty" >> ~/.bashrc
+cp extra/completions/triterm.bash ~/.bash_completion/triterm
+echo "source ~/.bash_completion/triterm" >> ~/.bashrc
 ```
 
 #### Fish
@@ -377,7 +377,7 @@ To install the completions for fish, from inside the fish shell, run
 
 ```
 mkdir -p $fish_complete_path[1]
-cp extra/completions/alacritty.fish $fish_complete_path[1]/alacritty.fish
+cp extra/completions/triterm.fish $fish_complete_path[1]/triterm.fish
 ```
 
 ## Tri2b branch builds
@@ -385,7 +385,7 @@ cp extra/completions/alacritty.fish $fish_complete_path[1]/alacritty.fish
 Updates to `tri2b/main`, including pull request merges, build release
 executables. Download them from the **Artifacts** section of the GitHub
 Actions run. Unix artifacts contain a tarball that preserves the executable
-bit. Windows artifacts contain `alacritty.exe`.
+bit. Windows artifacts contain `triterm.exe`.
 
 Register dedicated self-hosted runners with the `tri2b-terminal` label and
 their default OS and architecture labels. The matrix expects Linux x64, macOS
