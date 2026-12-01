@@ -1,13 +1,18 @@
 //! Launch an isolated tmux session inside the terminal PTY.
 
 use std::io;
+use std::path::Path;
 use std::process::{self, Command};
 
 use alacritty_terminal::tty::Shell;
 
 use crate::config::ui_config::Program;
 
-pub fn shell(window_id: u64, program: Option<&Program>) -> io::Result<Shell> {
+pub fn shell(
+    window_id: u64,
+    command: Option<&Program>,
+    configured_shell: Option<&Program>,
+) -> io::Result<Shell> {
     let output = Command::new("tmux").arg("-V").output().map_err(|err| {
         io::Error::new(err.kind(), format!("Could not run tmux (required by --tmux): {err}"))
     })?;
@@ -20,7 +25,23 @@ pub fn shell(window_id: u64, program: Option<&Program>) -> io::Result<Shell> {
     }
 
     let socket = format!("alacritty-{}-{window_id}", process::id());
-    Ok(Shell::new(String::from("tmux"), session_args(socket, program)))
+    Ok(Shell::new(
+        String::from("tmux"),
+        session_args(socket, pane_program(command, configured_shell)),
+    ))
+}
+
+// A configured tmux shell is already satisfied by --tmux. Leave explicit CLI
+// commands alone, including an intentional nested tmux invocation.
+fn pane_program<'a>(
+    command: Option<&'a Program>,
+    configured_shell: Option<&'a Program>,
+) -> Option<&'a Program> {
+    command.or_else(|| {
+        configured_shell.filter(|program| {
+            Path::new(program.program()).file_name().is_none_or(|name| name != "tmux")
+        })
+    })
 }
 
 fn session_args(socket: String, program: Option<&Program>) -> Vec<String> {
@@ -45,6 +66,16 @@ fn session_args(socket: String, program: Option<&Program>) -> Vec<String> {
             "-s",
             "exit-unattached",
             "on",
+            ";",
+            "set-option",
+            "-s",
+            "set-clipboard",
+            "on",
+            ";",
+            "set-option",
+            "-s",
+            "get-clipboard",
+            "off",
             ";",
             "new-session",
         ]
@@ -88,6 +119,36 @@ mod tests {
         for version in ["tmux 3.5a", "tmux 3.6b", "tmux next", ""] {
             assert!(!supports_hover(version), "{version}");
         }
+    }
+
+    #[test]
+    fn clipboard_options_precede_session() {
+        let args = session_args(String::from("clipboard-test"), None);
+        let session = args.iter().position(|arg| arg == "new-session").unwrap();
+        for option in [
+            ["set-option", "-s", "set-clipboard", "on", ";"],
+            ["set-option", "-s", "get-clipboard", "off", ";"],
+        ] {
+            assert!(args[..session].windows(option.len()).any(|args| args == option));
+        }
+        assert_eq!(args[session..], ["new-session"]);
+    }
+
+    #[test]
+    fn configured_tmux_does_not_nest() {
+        for program in ["tmux", "/usr/local/bin/tmux"] {
+            let configured = Program::WithArgs {
+                program: String::from(program),
+                args: vec![String::from("new-session")],
+            };
+            assert_eq!(pane_program(None, Some(&configured)), None);
+            assert_eq!(pane_program(Some(&configured), Some(&configured)), Some(&configured));
+        }
+        let shell = Program::Just(String::from("/bin/zsh"));
+        assert_eq!(pane_program(None, Some(&shell)), Some(&shell));
+        let command = Program::Just(String::from("printf"));
+        assert_eq!(pane_program(Some(&command), Some(&shell)), Some(&command));
+        assert_eq!(pane_program(None, None), None);
     }
 
     #[test]

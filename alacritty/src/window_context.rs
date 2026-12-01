@@ -178,8 +178,11 @@ impl WindowContext {
         #[cfg(unix)]
         if options.terminal_options.tmux {
             let command = options.terminal_options.command();
-            let program = command.as_ref().or_else(|| config.shell_program());
-            pty_config.shell = Some(crate::tmux::shell(display.window.id().into(), program)?);
+            pty_config.shell = Some(crate::tmux::shell(
+                display.window.id().into(),
+                command.as_ref(),
+                config.shell_program(),
+            )?);
             // A window opened from an existing tmux pane starts its own isolated session.
             pty_config.env.insert(String::from("TMUX"), String::new());
             pty_config.env.insert(String::from("TMUX_PANE"), String::new());
