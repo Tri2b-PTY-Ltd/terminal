@@ -21,6 +21,8 @@ Notable changes to the `alacritty_terminal` crate are documented in its
 
 ### Fixed
 
+- `--tmux` enables OSC 52 text clipboard writes and disables clipboard queries
+- `--tmux` avoids nesting a configured tmux shell while preserving explicit commands
 - Spurious "Failed to set new owner of XCB selection" warnings on X11
 - Lacking permissions to launch software sending Apple events
 - Off-by-one in vi mode ParagraphUp action

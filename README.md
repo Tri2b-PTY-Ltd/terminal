@@ -83,7 +83,16 @@ A guideline about contributing to Alacritty can be found in the
 
 On Unix, run `alacritty --tmux` to open a window with an isolated session. This
 mode uses [tmux] 3.7 or newer from your PATH and starts with tmux's default
-bindings.
+bindings. Its isolated server enables OSC 52 clipboard writes (`set-clipboard on`)
+and disables clipboard queries (`get-clipboard off`), so tmux copy mode and OSC 52
+writes from applications can copy text to the local system clipboard, including
+through SSH. Alacritty's `terminal.osc52` setting must allow copying (the default).
+Clipboard image transfer is separate from this text-only mechanism.
+
+A configured `terminal.shell.program` of `tmux` (including an absolute path) is
+handled by the isolated session itself, which starts the default user shell.
+Other configured shells and explicit `-e` commands are preserved; an explicit
+`-e tmux` still requests a nested tmux invocation.
 
 - Press `Ctrl+b`, then `%`, to split the active pane side by side.
 - Press `Ctrl+b`, then `"`, to split the active pane into top and bottom panes.
