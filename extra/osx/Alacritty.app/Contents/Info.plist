@@ -5,9 +5,9 @@
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleExecutable</key>
-  <string>alacritty</string>
+  <string>triterm</string>
   <key>CFBundleIdentifier</key>
-  <string>org.alacritty</string>
+  <string>cloud.tri2b.triterm</string>
   <key>CFBundleInfoDictionaryVersion</key>
   <string>6.0</string>
   <key>CFBundleName</key>

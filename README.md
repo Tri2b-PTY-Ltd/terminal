@@ -81,7 +81,7 @@ A guideline about contributing to Alacritty can be found in the
 
 ## tmux panes
 
-On Unix, run `alacritty --tmux` to open a window with an isolated session. This
+On Unix, run `triterm --tmux` to open a window with an isolated session. This
 mode uses [tmux] 3.7 or newer from your PATH and starts with tmux's default
 bindings. Its isolated server enables OSC 52 clipboard writes (`set-clipboard on`)
 and disables clipboard queries (`get-clipboard off`), so tmux copy mode and OSC 52
@@ -101,7 +101,7 @@ Other configured shells and explicit `-e` commands are preserved; an explicit
 - Move the pointer into a pane to focus it without clicking. Drag a border to
   resize the panes.
 
-Use `alacritty msg create-window --tmux` to open a pane-enabled window in an
+Use `triterm msg create-window --tmux` to open a pane-enabled window in an
 existing Alacritty process. Closing or detaching from the window ends its tmux
 session and closes its panes.
 

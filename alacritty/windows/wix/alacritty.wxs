@@ -16,13 +16,13 @@
       <!-- Application binaries -->
       <DirectoryRef Id="AlacrittyProgramFiles">
          <Component Id="AlacrittyExe">
-            <File Id="AlacrittyExeFile" Source=".\target\release\alacritty.exe" Name="alacritty.exe" KeyPath="yes" />
+            <File Id="AlacrittyExeFile" Source=".\target\release\triterm.exe" Name="triterm.exe" KeyPath="yes" />
          </Component>
       </DirectoryRef>
       <DirectoryRef Id="AlacrittyProgramMenu">
          <!-- Application shortcut -->
          <Component Id="AlacrittyShortcut" Guid="aa36e61a-23cd-4383-b744-2f78e912f0dc">
-            <Shortcut Id="AlacrittyShortcutFile" Name="Triterm" Description="A cross-platform, GPU-accelerated terminal emulator" Target="[AlacrittyProgramFiles]alacritty.exe" />
+            <Shortcut Id="AlacrittyShortcutFile" Name="Triterm" Description="A cross-platform, GPU-accelerated terminal emulator" Target="[AlacrittyProgramFiles]triterm.exe" />
             <RemoveFolder Id="AlacrittyProgramMenu" On="uninstall" />
             <RegistryValue Root="HKCU" Key="Software\Microsoft\Alacritty" Name="installed" Type="integer" Value="1" KeyPath="yes" />
          </Component>
@@ -42,20 +42,20 @@
       <!-- Add context menu -->
       <Component Id="ContextMenu" Guid="449f9121-f7b9-41fe-82da-52349ea8ff91" Directory="TARGETDIR">
          <RegistryKey Root="HKCU" Key="Software\Classes\Directory\Background\shell\Open Alacritty here\command">
-            <RegistryValue Type="string" Value='[AlacrittyProgramFiles]alacritty.exe --working-directory "%v"' KeyPath="yes" />
+            <RegistryValue Type="string" Value='[AlacrittyProgramFiles]triterm.exe --working-directory "%v"' KeyPath="yes" />
          </RegistryKey>
          <RegistryKey Root="HKCU" Key="Software\Classes\Directory\Background\shell\Open Alacritty here">
             <RegistryValue Type="string" Value="Open Triterm here" />
-            <RegistryValue Type="string" Name="Icon" Value="[AlacrittyProgramFiles]alacritty.exe" />
+            <RegistryValue Type="string" Name="Icon" Value="[AlacrittyProgramFiles]triterm.exe" />
          </RegistryKey>
       </Component>
       <Component Id="ContextMenuFolder" Guid="69483b38-a267-433f-9395-60827963347a" Directory="TARGETDIR">
          <RegistryKey Root="HKCU" Key="Software\Classes\Directory\shell\Open Alacritty here\command">
-            <RegistryValue Type="string" Value='[AlacrittyProgramFiles]alacritty.exe --working-directory "%v"' KeyPath="yes" />
+            <RegistryValue Type="string" Value='[AlacrittyProgramFiles]triterm.exe --working-directory "%v"' KeyPath="yes" />
          </RegistryKey>
          <RegistryKey Root="HKCU" Key="Software\Classes\Directory\shell\Open Alacritty here">
             <RegistryValue Type="string" Value="Open Triterm here" />
-            <RegistryValue Type="string" Name="Icon" Value="[AlacrittyProgramFiles]alacritty.exe" />
+            <RegistryValue Type="string" Name="Icon" Value="[AlacrittyProgramFiles]triterm.exe" />
          </RegistryKey>
       </Component>
    </Package>

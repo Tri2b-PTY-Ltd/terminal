@@ -62,7 +62,7 @@ This section documents the *[general]* table of the configuration file.
 
 *ipc_socket* = _true_ | _false_ # _(unix only)_
 
-	Offer IPC using _alacritty msg_
+	Offer IPC using _triterm msg_
 
 	Default: _true_
 
@@ -1033,7 +1033,7 @@ relied upon.
 	can be used.
 
 	Example:
-		_ALACRITTY_EXTRA_LOG_TARGETS="winit;vte" alacritty -vvv_
+		_ALACRITTY_EXTRA_LOG_TARGETS="winit;vte" triterm -vvv_
 
 *renderer* = _"glsl3"_ | _"gles2"_ | _"gles2pure"_ | _"None"_
 
