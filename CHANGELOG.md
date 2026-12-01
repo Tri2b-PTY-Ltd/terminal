@@ -19,6 +19,11 @@ Notable changes to the `alacritty_terminal` crate are documented in its
 
 - `--tmux` on Unix opens an isolated tmux session with splits and focus-follows-mouse.
 
+### Changed
+
+- Application display name and default window title are now Triterm; commands, configuration paths,
+  terminal identifiers, and desktop integration identifiers remain compatible
+
 ### Fixed
 
 - `--tmux` enables OSC 52 text clipboard writes and disables clipboard queries

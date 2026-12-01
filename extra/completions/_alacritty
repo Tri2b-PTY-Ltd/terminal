@@ -15,14 +15,14 @@ _alacritty() {
 
     local context curcontext="$curcontext" state line
     _arguments "${_arguments_options[@]}" : \
-'--embed=[X11 window ID to embed Alacritty within (decimal or hexadecimal with "0x" prefix)]:EMBED:_default' \
+'--embed=[X11 window ID to embed Triterm within (decimal or hexadecimal with "0x" prefix)]:EMBED:_default' \
 '--config-file=[Specify alternative configuration file \[default\: \$XDG_CONFIG_HOME/alacritty/alacritty.toml\]]:CONFIG_FILE:_files' \
 '--socket=[Path for IPC socket creation]:SOCKET:_files' \
 '--working-directory=[Start the shell in the specified working directory]:WORKING_DIRECTORY:_files' \
 '*-e+[Command and args to execute (must be last argument)]:COMMAND:_default' \
 '*--command=[Command and args to execute (must be last argument)]:COMMAND:_default' \
-'-T+[Defines the window title \[default\: Alacritty\]]:TITLE:_default' \
-'--title=[Defines the window title \[default\: Alacritty\]]:TITLE:_default' \
+'-T+[Defines the window title \[default\: Triterm\]]:TITLE:_default' \
+'--title=[Defines the window title \[default\: Triterm\]]:TITLE:_default' \
 '--class=[Defines window class/app_id on X11/Wayland \[default\: Alacritty\]]:general> | <general>,<instance:_default' \
 '*-o+[Override configuration file options \[example\: '\''cursor.style="Beam"'\''\]]:OPTION:_default' \
 '*--option=[Override configuration file options \[example\: '\''cursor.style="Beam"'\''\]]:OPTION:_default' \
@@ -67,8 +67,8 @@ _arguments "${_arguments_options[@]}" : \
 '--working-directory=[Start the shell in the specified working directory]:WORKING_DIRECTORY:_files' \
 '*-e+[Command and args to execute (must be last argument)]:COMMAND:_default' \
 '*--command=[Command and args to execute (must be last argument)]:COMMAND:_default' \
-'-T+[Defines the window title \[default\: Alacritty\]]:TITLE:_default' \
-'--title=[Defines the window title \[default\: Alacritty\]]:TITLE:_default' \
+'-T+[Defines the window title \[default\: Triterm\]]:TITLE:_default' \
+'--title=[Defines the window title \[default\: Triterm\]]:TITLE:_default' \
 '--class=[Defines window class/app_id on X11/Wayland \[default\: Alacritty\]]:general> | <general>,<instance:_default' \
 '*-o+[Override configuration file options \[example\: '\''cursor.style="Beam"'\''\]]:OPTION:_default' \
 '*--option=[Override configuration file options \[example\: '\''cursor.style="Beam"'\''\]]:OPTION:_default' \
@@ -208,7 +208,7 @@ esac
 (( $+functions[_alacritty_commands] )) ||
 _alacritty_commands() {
     local commands; commands=(
-'msg:Send a message to the Alacritty socket' \
+'msg:Send a message to the Triterm socket' \
 'migrate:Migrate the configuration file' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -217,7 +217,7 @@ _alacritty_commands() {
 (( $+functions[_alacritty__help_commands] )) ||
 _alacritty__help_commands() {
     local commands; commands=(
-'msg:Send a message to the Alacritty socket' \
+'msg:Send a message to the Triterm socket' \
 'migrate:Migrate the configuration file' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -236,9 +236,9 @@ _alacritty__help__migrate_commands() {
 (( $+functions[_alacritty__help__msg_commands] )) ||
 _alacritty__help__msg_commands() {
     local commands; commands=(
-'create-window:Create a new window in the same Alacritty process' \
-'config:Update the Alacritty configuration' \
-'get-config:Read runtime Alacritty configuration' \
+'create-window:Create a new window in the same Triterm process' \
+'config:Update the Triterm configuration' \
+'get-config:Read runtime Triterm configuration' \
     )
     _describe -t commands 'alacritty help msg commands' commands "$@"
 }
@@ -265,9 +265,9 @@ _alacritty__migrate_commands() {
 (( $+functions[_alacritty__msg_commands] )) ||
 _alacritty__msg_commands() {
     local commands; commands=(
-'create-window:Create a new window in the same Alacritty process' \
-'config:Update the Alacritty configuration' \
-'get-config:Read runtime Alacritty configuration' \
+'create-window:Create a new window in the same Triterm process' \
+'config:Update the Triterm configuration' \
+'get-config:Read runtime Triterm configuration' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'alacritty msg commands' commands "$@"
@@ -290,9 +290,9 @@ _alacritty__msg__get-config_commands() {
 (( $+functions[_alacritty__msg__help_commands] )) ||
 _alacritty__msg__help_commands() {
     local commands; commands=(
-'create-window:Create a new window in the same Alacritty process' \
-'config:Update the Alacritty configuration' \
-'get-config:Read runtime Alacritty configuration' \
+'create-window:Create a new window in the same Triterm process' \
+'config:Update the Triterm configuration' \
+'get-config:Read runtime Triterm configuration' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
     _describe -t commands 'alacritty msg help commands' commands "$@"
