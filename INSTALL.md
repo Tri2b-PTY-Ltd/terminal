@@ -259,7 +259,7 @@ If all goes well, this should place a binary at `target/release/alacritty`.
 
 ```sh
 make app
-cp -r target/release/osx/Alacritty.app /Applications/
+cp -r target/release/osx/Triterm.app /Applications/
 ```
 
 #### Universal Binary
@@ -270,6 +270,7 @@ architectures:
 ```sh
 rustup target add x86_64-apple-darwin aarch64-apple-darwin
 make app-universal
+cp -r target/release/osx/Triterm.app /Applications/
 ```
 
 ## Post Build
