@@ -60,7 +60,7 @@ jobs:
           make dmg-universal
       - name: Verify installer
         run: |
-          lipo -verify_arch arm64 x86_64 target/release/osx/Triterm.app/Contents/MacOS/triterm
+          lipo target/release/osx/Triterm.app/Contents/MacOS/triterm -verify_arch arm64 x86_64
           plutil -lint target/release/osx/Triterm.app/Contents/Info.plist
           codesign --verify --deep --strict target/release/osx/Triterm.app
           hdiutil verify target/release/osx/Triterm.dmg
