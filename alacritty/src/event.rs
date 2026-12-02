@@ -371,6 +371,13 @@ impl ApplicationHandler<Event> for Processor {
             },
             // Create a new terminal window.
             (EventType::CreateWindow(options), _) => {
+                #[cfg(target_os = "macos")]
+                let options = {
+                    let mut options = options;
+                    options.terminal_options.tmux |= self.cli_options.app_tmux;
+                    options
+                };
+
                 // XXX Ensure that no context is current when creating a new window,
                 // otherwise it may lock the backing buffer of the
                 // surface of current context when asking

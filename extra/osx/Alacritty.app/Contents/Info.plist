@@ -24,6 +24,11 @@
   <string>1</string>
   <key>CFBundleIconFile</key>
   <string>alacritty.icns</string>
+  <key>LSEnvironment</key>
+  <dict>
+    <key>TRITERM_APP_TMUX</key>
+    <string>1</string>
+  </dict>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSMainNibFile</key>

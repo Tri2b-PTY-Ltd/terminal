@@ -66,6 +66,11 @@ pub struct Options {
     #[clap(long)]
     pub daemon: bool,
 
+    /// Default to tmux for windows created by a Launch Services app process.
+    #[cfg(target_os = "macos")]
+    #[clap(skip)]
+    pub app_tmux: bool,
+
     /// CLI options for config overrides.
     #[clap(skip)]
     pub config_options: ParsedOptions,
@@ -81,7 +86,22 @@ pub struct Options {
 
 impl Options {
     pub fn new() -> Self {
+        #[cfg(target_os = "macos")]
+        let app_tmux = {
+            let marker = std::env::var_os("TRITERM_APP_TMUX");
+            // SAFETY: Options are loaded at startup, before any threads or child
+            // processes are created. Never pass the app-only marker to shells.
+            unsafe { std::env::remove_var("TRITERM_APP_TMUX") };
+            marker.is_some_and(|value| value == "1")
+        };
+
         let mut options = Self::parse();
+
+        #[cfg(target_os = "macos")]
+        {
+            options.app_tmux = app_tmux;
+            options.window_options.terminal_options.tmux |= app_tmux;
+        }
 
         // Parse CLI config overrides.
         options.config_options = options.window_options.config_overrides();

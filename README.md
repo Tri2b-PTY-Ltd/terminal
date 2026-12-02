@@ -82,12 +82,17 @@ A guideline about contributing to Alacritty can be found in the
 ## tmux panes
 
 On Unix, run `triterm --tmux` to open a window with an isolated session. This
-mode uses [tmux] 3.7 or newer from your PATH and starts with tmux's default
+mode uses [tmux] 3.7 or newer and starts with tmux's default
 bindings. Its isolated server enables OSC 52 clipboard writes (`set-clipboard on`)
 and disables clipboard queries (`get-clipboard off`), so tmux copy mode and OSC 52
 writes from applications can copy text to the local system clipboard, including
 through SSH. Alacritty's `terminal.osc52` setting must allow copying (the default).
 Clipboard image transfer is separate from this text-only mechanism.
+
+Launching Triterm.app through Finder, Dock, or `open -a Triterm` enables this mode
+by default, including new windows created by the running app. Direct command-line
+launches still require `--tmux`. On macOS, tmux lookup checks PATH first, then
+`/opt/homebrew/bin` and `/usr/local/bin` for GUI launches without Homebrew in PATH.
 
 A configured `terminal.shell.program` of `tmux` (including an absolute path) is
 handled by the isolated session itself, which starts the default user shell.

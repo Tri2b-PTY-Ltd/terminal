@@ -13,7 +13,12 @@ pub fn shell(
     command: Option<&Program>,
     configured_shell: Option<&Program>,
 ) -> io::Result<Shell> {
-    let output = Command::new("tmux").arg("-V").output().map_err(|err| {
+    #[cfg(target_os = "macos")]
+    let executable = executable()?;
+    #[cfg(not(target_os = "macos"))]
+    let executable = String::from("tmux");
+
+    let output = Command::new(&executable).arg("-V").output().map_err(|err| {
         io::Error::new(err.kind(), format!("Could not run tmux (required by --tmux): {err}"))
     })?;
     let version = String::from_utf8_lossy(&output.stdout);
@@ -26,8 +31,38 @@ pub fn shell(
 
     let socket = format!("alacritty-{}-{window_id}", process::id());
     Ok(Shell::new(
-        String::from("tmux"),
+        executable,
         session_args(socket, pane_program(command, configured_shell)),
+    ))
+}
+
+/// Launch Services may provide only the system PATH, without Homebrew.
+#[cfg(target_os = "macos")]
+fn executable() -> io::Result<String> {
+    use std::env;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::PathBuf;
+
+    let path = env::var_os("PATH").unwrap_or_default();
+    let mut directories: Vec<_> = env::split_paths(&path).collect();
+    directories.extend([PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")]);
+
+    for directory in directories {
+        let candidate = directory.join("tmux");
+        if candidate.metadata().is_ok_and(|metadata| {
+            metadata.is_file() && metadata.permissions().mode() & 0o111 != 0
+        }) {
+            // Keep a stable executable path for both the version check and PTY.
+            let candidate = std::path::absolute(candidate)?;
+            return candidate.into_os_string().into_string().map_err(|_| {
+                io::Error::new(io::ErrorKind::InvalidData, "tmux executable path is not valid UTF-8")
+            });
+        }
+    }
+
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        "Could not find tmux (required by --tmux) in PATH, /opt/homebrew/bin or /usr/local/bin",
     ))
 }
 
