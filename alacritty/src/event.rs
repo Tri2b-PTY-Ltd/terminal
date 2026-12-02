@@ -93,6 +93,8 @@ pub struct Processor {
     initial_window_error: Option<Box<dyn Error>>,
     windows: HashMap<WindowId, WindowContext, RandomState>,
     proxy: EventLoopProxy<Event>,
+    #[cfg(target_os = "macos")]
+    reopen_handler: Option<crate::macos::ReopenHandler>,
     gl_config: Option<GlutinConfig>,
     #[cfg(unix)]
     global_ipc_options: ParsedOptions,
@@ -133,6 +135,8 @@ impl Processor {
             initial_window_error: None,
             cli_options,
             proxy,
+            #[cfg(target_os = "macos")]
+            reopen_handler: None,
             scheduler,
             gl_config: None,
             config: Rc::new(config),
@@ -231,7 +235,16 @@ impl ApplicationHandler<Event> for Processor {
     fn resumed(&mut self, _event_loop: &ActiveEventLoop) {}
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
-        if cause != StartCause::Init || self.cli_options.daemon {
+        if cause != StartCause::Init {
+            return;
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            self.reopen_handler = Some(crate::macos::ReopenHandler::new(self.proxy.clone()));
+        }
+
+        if self.cli_options.daemon {
             return;
         }
 
