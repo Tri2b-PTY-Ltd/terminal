@@ -1,6 +1,6 @@
 name: CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 env:
   CARGO_TERM_COLOR: always
@@ -37,8 +37,13 @@ jobs:
         run: cargo build --target=x86_64-apple-darwin
 
   build-macos-installer:
-    if: (github.event_name == 'pull_request' && github.base_ref == 'tri2b/main') || github.ref == 'refs/heads/tri2b/main'
-    runs-on: macos-15
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref == 'tri2b/main') ||
+      github.ref == 'refs/heads/tri2b/main'
+    # The Intel runner cross-compiles both slices and avoids the arm64 hosted runner queue.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -55,7 +60,7 @@ jobs:
           make dmg-universal
       - name: Verify installer
         run: |
-          lipo -verify_arch arm64 x86_64 target/release/osx/Triterm.app/Contents/MacOS/triterm
+          lipo target/release/osx/Triterm.app/Contents/MacOS/triterm -verify_arch arm64 x86_64
           plutil -lint target/release/osx/Triterm.app/Contents/Info.plist
           codesign --verify --deep --strict target/release/osx/Triterm.app
           hdiutil verify target/release/osx/Triterm.dmg
