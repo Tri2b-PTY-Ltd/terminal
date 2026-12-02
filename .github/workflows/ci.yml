@@ -1,6 +1,6 @@
 name: CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 env:
   CARGO_TERM_COLOR: always
@@ -38,7 +38,9 @@ jobs:
 
   build-macos-installer:
     if: (github.event_name == 'pull_request' && github.base_ref == 'tri2b/main') || github.ref == 'refs/heads/tri2b/main'
-    runs-on: macos-15
+    # The Intel runner cross-compiles both slices and avoids the arm64 hosted runner queue.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
