@@ -61,6 +61,8 @@ pub struct WindowContext {
     touch: TouchPurpose,
     occluded: bool,
     preserve_title: bool,
+    #[cfg(unix)]
+    tmux: bool,
     #[cfg(not(windows))]
     master_fd: RawFd,
     #[cfg(not(windows))]
@@ -247,6 +249,8 @@ impl WindowContext {
         // Create context for the Alacritty window.
         Ok(WindowContext {
             preserve_title,
+            #[cfg(unix)]
+            tmux: options.terminal_options.tmux,
             terminal,
             display,
             #[cfg(not(windows))]
@@ -458,6 +462,8 @@ impl WindowContext {
             #[cfg(not(windows))]
             shell_pid: self.shell_pid,
             preserve_title: self.preserve_title,
+            #[cfg(unix)]
+            tmux: self.tmux,
             config: &self.config,
             event_proxy,
             #[cfg(target_os = "macos")]

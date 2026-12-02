@@ -670,6 +670,8 @@ pub struct ActionContext<'a, N, T> {
     pub display: &'a mut Display,
     pub message_buffer: &'a mut MessageBuffer,
     pub config: &'a UiConfig,
+    #[cfg(unix)]
+    pub tmux: bool,
     pub cursor_blink_timed_out: &'a mut bool,
     pub prev_bell_cmd: &'a mut Option<Instant>,
     #[cfg(target_os = "macos")]
@@ -1483,6 +1485,11 @@ impl<'a, N: Notify + 'a, T: EventListener> input::ActionContext<T> for ActionCon
 
     fn config(&self) -> &UiConfig {
         self.config
+    }
+
+    #[cfg(unix)]
+    fn tmux(&self) -> bool {
+        self.tmux
     }
 
     #[cfg(target_os = "macos")]
