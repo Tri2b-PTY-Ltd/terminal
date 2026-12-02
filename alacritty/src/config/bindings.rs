@@ -581,6 +581,14 @@ pub fn platform_key_bindings() -> Vec<KeyBinding> {
     bindings!(
         KeyBinding;
         Insert, ModifiersState::SHIFT, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x1b[2;2~".into());
+        // Pane controls use the isolated tmux server's default C-b prefix bindings.
+        "d", ModifiersState::SUPER, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02%".into());
+        "d", ModifiersState::SUPER | ModifiersState::SHIFT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\"".into());
+        ArrowUp, ModifiersState::SUPER | ModifiersState::ALT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\x1b[1;5A".into());
+        ArrowDown, ModifiersState::SUPER | ModifiersState::ALT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\x1b[1;5B".into());
+        ArrowRight, ModifiersState::SUPER | ModifiersState::ALT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\x1b[1;5C".into());
+        ArrowLeft, ModifiersState::SUPER | ModifiersState::ALT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\x1b[1;5D".into());
+        Enter, ModifiersState::SUPER, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02z".into());
         // Tabbing api.
         "t",    ModifiersState::SUPER;                                         Action::CreateNewTab;
         "]",    ModifiersState::SUPER | ModifiersState::SHIFT;                 Action::SelectNextTab;
@@ -766,6 +774,7 @@ bitflags! {
         const SEARCH                 = 0b0001_0000;
         const DISAMBIGUATE_ESC_CODES = 0b0010_0000;
         const REPORT_ALL_KEYS_AS_ESC = 0b0100_0000;
+        const TMUX                   = 0b1000_0000;
     }
 }
 
