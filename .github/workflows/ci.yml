@@ -37,7 +37,10 @@ jobs:
         run: cargo build --target=x86_64-apple-darwin
 
   build-macos-installer:
-    if: (github.event_name == 'pull_request' && github.base_ref == 'tri2b/main') || github.ref == 'refs/heads/tri2b/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref == 'tri2b/main') ||
+      github.ref == 'refs/heads/tri2b/main'
     # The Intel runner cross-compiles both slices and avoids the arm64 hosted runner queue.
     runs-on: macos-15-intel
     timeout-minutes: 45
