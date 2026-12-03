@@ -130,6 +130,30 @@ Use `triterm msg create-window --tmux` to open a pane-enabled window in an
 existing Alacritty process. Closing or detaching from the window ends its tmux
 session and closes its panes.
 
+### Optional Zsh prompt navigation
+
+To edit a long command that wraps across several screen rows, add this after
+your Zsh key bindings in `~/.zshrc` and open a fresh Triterm pane:
+
+```zsh
+source /Applications/Triterm.app/Contents/Resources/triterm-prompt-navigation.zsh
+```
+
+For a source build, use the path to
+[`extra/zsh/triterm-prompt-navigation.zsh`](extra/zsh/triterm-prompt-navigation.zsh)
+instead. Up and Down navigate the visible rows of a wrapped command; on a
+single row the original arrow bindings still apply. Click on the command to
+place its real insertion cursor. Hold Shift for ordinary terminal selection,
+or set `TRITERM_PROMPT_NAV_MOUSE=0` before sourcing for arrow navigation only.
+Remove the source line to turn the feature off.
+
+The helper is off unless sourced and only acts in Zsh’s insert keymaps when
+the shell is running directly inside tmux: Triterm.app's default pane mode or `triterm --tmux`. Standalone
+sessions and a plain SSH shell are unchanged. It maps printable ASCII input
+with soft line wraps when the command fits in the pane. Text containing hard
+newlines, Unicode or tabs retains normal Zsh editing. It turns off mouse reporting when a command runs so
+full-screen apps keep their own keys and clicks.
+
 ## FAQ
 
 **_Is it really the fastest terminal emulator?_**
