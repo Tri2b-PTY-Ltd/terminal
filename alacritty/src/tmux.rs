@@ -30,10 +30,12 @@ pub fn shell(
     }
 
     let socket = format!("alacritty-{}-{window_id}", process::id());
-    Ok(Shell::new(
-        executable,
-        session_args(socket, pane_program(command, configured_shell)),
-    ))
+    #[cfg(target_os = "macos")]
+    let clipboard = macos_clipboard_config();
+    #[cfg(not(target_os = "macos"))]
+    let clipboard: Option<String> = None;
+    let args = session_args(socket, pane_program(command, configured_shell), clipboard.as_deref());
+    Ok(Shell::new(executable, args))
 }
 
 /// Launch Services may provide only the system PATH, without Homebrew.
@@ -79,7 +81,22 @@ fn pane_program<'a>(
     })
 }
 
-fn session_args(socket: String, program: Option<&Program>) -> Vec<String> {
+/// Only load the explicitly installed clipboard bridge, not the user's full tmux config.
+#[cfg(target_os = "macos")]
+fn macos_clipboard_config() -> Option<String> {
+    let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
+    if !home.is_absolute() {
+        return None;
+    }
+    let config = home.join(".local/share/tri2b-terminal/ssh-image-paste/tmux.conf");
+    if config.is_file() { config.into_os_string().into_string().ok() } else { None }
+}
+
+fn session_args(
+    socket: String,
+    program: Option<&Program>,
+    clipboard_config: Option<&str>,
+) -> Vec<String> {
     let mut args = vec![String::from("-L"), socket];
     args.extend(
         [
@@ -128,10 +145,16 @@ fn session_args(socket: String, program: Option<&Program>) -> Vec<String> {
             "get-clipboard",
             "off",
             ";",
-            "new-session",
         ]
         .map(String::from),
     );
+
+    if let Some(config) = clipboard_config {
+        // The private pane server uses -f /dev/null and never sees the User0 binding
+        // from ~/.tmux.conf. Load the clipboard-only config before it receives input.
+        args.extend(["source-file", "-q", "--", config, ";"].map(String::from));
+    }
+    args.push(String::from("new-session"));
 
     if let Some(program) = program {
         // tmux invokes a shell for a single command argument. Pass multiple arguments so
@@ -174,7 +197,7 @@ mod tests {
 
     #[test]
     fn clipboard_options_precede_session() {
-        let args = session_args(String::from("clipboard-test"), None);
+        let args = session_args(String::from("clipboard-test"), None, None);
         let session = args.iter().position(|arg| arg == "new-session").unwrap();
         for option in [
             ["set-option", "-s", "set-clipboard", "on", ";"],
@@ -183,6 +206,18 @@ mod tests {
             assert!(args[..session].windows(option.len()).any(|args| args == option));
         }
         assert_eq!(args[session..], ["new-session"]);
+    }
+
+    #[test]
+    fn installed_clipboard_bridge_precedes_session_without_loading_general_config() {
+        let bridge = "/Users/Example User/.local/share/tri2b-terminal/ssh-image-paste/tmux.conf";
+        let args = session_args(String::from("clipboard-test"), None, Some(bridge));
+        assert_eq!(&args[..4], ["-L", "clipboard-test", "-f", "/dev/null"]);
+        assert!(
+            args.ends_with(&["source-file", "-q", "--", bridge, ";", "new-session"].map(String::from))
+        );
+        let args = session_args(String::from("clipboard-test"), None, None);
+        assert!(!args.iter().any(|arg| arg == "source-file"));
     }
 
     #[test]
@@ -208,7 +243,7 @@ mod tests {
             program: String::from("printf"),
             args: ["%s", "a b", "literal;", ""].map(String::from).to_vec(),
         };
-        let args = session_args(String::from("test"), Some(&program));
+        let args = session_args(String::from("test"), Some(&program), None);
         assert!(
             args.ends_with(
                 &[

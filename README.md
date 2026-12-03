@@ -89,6 +89,13 @@ writes from applications can copy text to the local system clipboard, including
 through SSH. Alacritty's `terminal.osc52` setting must allow copying (the default).
 Clipboard image transfer is separate from this text-only mechanism.
 
+On macOS, an isolated window also loads the optional clipboard helper's
+`~/.local/share/tri2b-terminal/ssh-image-paste/tmux.conf` if installed. This
+lets its configured paste shortcut handle clipboard text and, in a supported
+local or direct-SSH session, attach an image. The window still ignores the
+general `~/.tmux.conf`. Without the helper, keep Cmd+V bound to the native
+`Paste` action for text rather than sending the helper's private key sequence.
+
 Launching Triterm.app through Finder, Dock, or `open -a Triterm` enables this mode
 by default, including new windows created by the running app. Direct command-line
 launches still require `--tmux`. On macOS, tmux lookup checks PATH first, then
