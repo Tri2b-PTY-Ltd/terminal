@@ -211,7 +211,13 @@ mod tests {
         let args = session_args(String::from("clipboard-test"), None, Some(bridge));
         assert_eq!(&args[..4], ["-L", "clipboard-test", "-f", "/dev/null"]);
         assert!(
-            args.ends_with(&["source-file", "-q", "--", bridge, ";", "new-session"].map(String::from))
+            args.ends_with(
+                &[
+                    "source-file", "-q", "--", bridge, ";", "set-option", "-g", "status", "off",
+                    ";", "new-session",
+                ]
+                .map(String::from),
+            )
         );
         let args = session_args(String::from("clipboard-test"), None, None);
         assert!(!args.iter().any(|arg| arg == "source-file"));
