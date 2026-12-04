@@ -52,8 +52,12 @@ jobs:
           persist-credentials: false
       - name: Install build dependencies
         run: |
-          brew install scdoc
+          brew install scdoc tmux
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Test opt-in Zsh prompt navigation
+        run: |
+          zsh -n extra/zsh/triterm-prompt-navigation.zsh
+          python3 scripts/test-zsh-prompt-navigation.py
       - name: Build universal installer
         run: |
           mkdir -p target/release
@@ -62,6 +66,7 @@ jobs:
         run: |
           lipo target/release/osx/Triterm.app/Contents/MacOS/triterm -verify_arch arm64 x86_64
           plutil -lint target/release/osx/Triterm.app/Contents/Info.plist
+          cmp extra/zsh/triterm-prompt-navigation.zsh target/release/osx/Triterm.app/Contents/Resources/triterm-prompt-navigation.zsh
           codesign --verify --deep --strict target/release/osx/Triterm.app
           hdiutil verify target/release/osx/Triterm.dmg
       - name: Upload installer artifact
