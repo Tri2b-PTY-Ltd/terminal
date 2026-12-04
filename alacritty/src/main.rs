@@ -48,6 +48,8 @@ mod scheduler;
 mod string;
 #[cfg(unix)]
 mod tmux;
+#[cfg(target_os = "macos")]
+mod upgrade;
 mod window_context;
 
 mod gl {
@@ -87,6 +89,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         #[cfg(unix)]
         Some(Subcommands::Msg(options)) => msg(options)?,
         Some(Subcommands::Migrate(options)) => migrate::migrate(options),
+        #[cfg(target_os = "macos")]
+        Some(Subcommands::Upgrade) => upgrade::run()?,
         None => alacritty(options)?,
     }
 

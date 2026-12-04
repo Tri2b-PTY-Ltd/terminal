@@ -39,6 +39,18 @@ You can find an overview over the features available in Alacritty [here](./docs/
 
 ## Installation
 
+On macOS, run `triterm upgrade` from an installed Triterm.app. If the CLI is
+not on your PATH, run `/Applications/Triterm.app/Contents/MacOS/triterm upgrade`
+instead (adjust the path if installed elsewhere). The command uses GitHub CLI
+(`gh`; sign in with `gh auth login` if necessary). It prefers the latest stable
+release, or the latest published prerelease if there is no stable release. The
+release must be newer than the installed build in Git history; older and equal
+releases leave the app unchanged. The DMG checksum and app signature are
+verified before replacing the installed app.
+The installer does not quit Triterm or modify your settings. Quit and reopen
+when ready to use the new version. Older builds need a one-time manual install
+of a version that includes the command.
+
 Alacritty can be installed by using various package managers on Linux, BSD,
 macOS and Windows.
 

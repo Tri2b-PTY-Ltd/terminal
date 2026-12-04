@@ -262,6 +262,9 @@ pub enum Subcommands {
     #[cfg(unix)]
     Msg(MessageOptions),
     Migrate(MigrateOptions),
+    /// Install the latest published macOS release from GitHub.
+    #[cfg(target_os = "macos")]
+    Upgrade,
 }
 
 /// Send a message to the Triterm socket.
