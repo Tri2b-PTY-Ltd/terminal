@@ -40,6 +40,25 @@ fn release(releases: &[Release]) -> Option<&Release> {
         .or_else(|| releases.iter().find(|r| !r.is_draft))
 }
 
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum ReleaseStatus {
+    Ahead,
+    Behind,
+    Identical,
+    Diverged,
+}
+
+fn can_upgrade(status: ReleaseStatus) -> io::Result<bool> {
+    match status {
+        ReleaseStatus::Ahead => Ok(true),
+        ReleaseStatus::Behind | ReleaseStatus::Identical => Ok(false),
+        ReleaseStatus::Diverged => Err(io::Error::other(
+            "The latest published release is not descended from this Triterm build",
+        )),
+    }
+}
+
 fn mac_asset<'a>(assets: &'a [Asset], tag: &str) -> io::Result<(&'a str, &'a str)> {
     let versioned = format!("Triterm-{tag}.dmg");
     let mut candidates =
@@ -97,9 +116,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         .filter(|bundle| bundle.join("Contents/MacOS/triterm") == exe)
         .ok_or_else(|| io::Error::other("Run upgrade from an installed Triterm.app bundle"))?;
     let original_id = bundle_id(destination)?;
-    let stage = tempfile::Builder::new()
-        .prefix(".triterm-upgrade-")
-        .tempdir_in(destination.parent().unwrap())?;
+    let build_commit = option_env!("TRITERM_BUILD_COMMIT").ok_or_else(|| {
+        io::Error::other("This Triterm build has no source revision; install a published build first")
+    })?;
 
     let output = checked(
         Command::new("gh").args([
@@ -118,6 +137,20 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err(io::Error::other("Unexpected Triterm release tag").into());
     }
 
+    let comparison = format!("repos/{REPO}/compare/{build_commit}...{tag}");
+    let output = checked(
+        Command::new("gh").args(["api", &comparison, "--jq", ".status"]),
+        "Compare installed and published Triterm builds",
+    )?;
+    let status = std::str::from_utf8(&output.stdout)?.trim();
+    if !can_upgrade(serde_json::from_value(serde_json::Value::String(status.into()))?)? {
+        println!("Triterm is already at or newer than {tag}; nothing changed.");
+        return Ok(());
+    }
+
+    let stage = tempfile::Builder::new()
+        .prefix(".triterm-upgrade-")
+        .tempdir_in(destination.parent().unwrap())?;
     let output = checked(
         Command::new("gh").args(["release", "view", tag, "--repo", REPO, "--json", "assets"]),
         "Read Triterm release assets",
@@ -195,6 +228,14 @@ mod tests {
         assert_eq!(release(&[draft, dev, stable]).unwrap().tag_name, "stable");
         assert_eq!(release(&[entry("dev", false, false, true)]).unwrap().tag_name, "dev");
         assert!(release(&[entry("draft", true, false, false)]).is_none());
+    }
+
+    #[test]
+    fn only_a_descendant_release_can_replace_the_installed_build() {
+        assert!(can_upgrade(ReleaseStatus::Ahead).unwrap());
+        assert!(!can_upgrade(ReleaseStatus::Behind).unwrap());
+        assert!(!can_upgrade(ReleaseStatus::Identical).unwrap());
+        assert!(can_upgrade(ReleaseStatus::Diverged).is_err());
     }
 
     #[test]

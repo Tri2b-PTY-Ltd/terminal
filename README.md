@@ -44,7 +44,9 @@ not on your PATH, run `/Applications/Triterm.app/Contents/MacOS/triterm upgrade`
 instead (adjust the path if installed elsewhere). The command uses GitHub CLI
 (`gh`; sign in with `gh auth login` if necessary). It prefers the latest stable
 release, or the latest published prerelease if there is no stable release. The
-DMG checksum and app signature are verified before replacing the installed app.
+release must be newer than the installed build in Git history; older and equal
+releases leave the app unchanged. The DMG checksum and app signature are
+verified before replacing the installed app.
 The installer does not quit Triterm or modify your settings. Quit and reopen
 when ready to use the new version. Older builds need a one-time manual install
 of a version that includes the command.
