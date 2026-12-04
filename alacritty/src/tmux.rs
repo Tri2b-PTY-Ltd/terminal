@@ -115,22 +115,6 @@ fn session_args(
             "on",
             ";",
             "set-option",
-            "-g",
-            "status-position",
-            "top",
-            ";",
-            "set-option",
-            "-g",
-            "status-right",
-            " #{?window_zoomed_flag,⤡,⤢} ",
-            ";",
-            "bind-key",
-            "-n",
-            "MouseDown1StatusRight",
-            "resize-pane",
-            "-Z",
-            ";",
-            "set-option",
             "-s",
             "exit-unattached",
             "on",
@@ -154,7 +138,8 @@ fn session_args(
         // from ~/.tmux.conf. Load the clipboard-only config before it receives input.
         args.extend(["source-file", "-q", "--", config, ";"].map(String::from));
     }
-    args.push(String::from("new-session"));
+    // Hide the status row only on Triterm's private tmux server.
+    args.extend(["set-option", "-g", "status", "off", ";", "new-session"].map(String::from));
 
     if let Some(program) = program {
         // tmux invokes a shell for a single command argument. Pass multiple arguments so
@@ -184,6 +169,18 @@ fn supports_hover(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_is_disabled_before_creating_session() {
+        for config in [None, Some("/tmp/triterm clipboard.conf")] {
+            let args = session_args(String::from("status-test"), None, config);
+            assert_eq!(
+                &args[args.len() - 6..],
+                ["set-option", "-g", "status", "off", ";", "new-session"],
+            );
+            assert!(!args.iter().any(|arg| arg == "MouseDown1StatusRight"));
+        }
+    }
 
     #[test]
     fn hover_requires_tmux_3_7() {
