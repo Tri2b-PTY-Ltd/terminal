@@ -122,8 +122,8 @@ On macOS, these shortcuts are also available in `--tmux` windows:
 | `Cmd+Option+Arrow` | Resize the active pane in the arrow's direction. |
 | `Cmd+Enter` | Zoom the active pane; press again to restore the pane layout. |
 
-The tmux status row at the top of the window has a zoom icon at its right edge.
-Click `⤢` to zoom the active pane, then click `⤡` to restore the pane layout.
+Triterm hides the status bar in its own tmux sessions. Use `Cmd+Enter` to zoom or
+restore a pane. Your other tmux sessions are unaffected.
 This control is shared by the window and acts on the currently focused pane.
 
 Use `triterm msg create-window --tmux` to open a pane-enabled window in an
