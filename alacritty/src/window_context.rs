@@ -69,6 +69,8 @@ pub struct WindowContext {
     shell_pid: u32,
     window_config: ParsedOptions,
     config: Rc<UiConfig>,
+    #[cfg(target_os = "macos")]
+    _audio_bootstrap: Option<tempfile::TempDir>,
 }
 
 impl WindowContext {
@@ -177,6 +179,19 @@ impl WindowContext {
         let mut pty_config = config.pty_config();
         options.terminal_options.override_pty_config(&mut pty_config);
 
+        #[cfg(target_os = "macos")]
+        let audio_command = options.terminal_options.command();
+        #[cfg(target_os = "macos")]
+        let audio_bootstrap = if audio_command.is_none() {
+            crate::zsh_audio::configure(
+                &mut pty_config,
+                config.shell_program(),
+                options.terminal_options.tmux,
+            )
+        } else {
+            None
+        };
+
         #[cfg(unix)]
         if options.terminal_options.tmux {
             let command = options.terminal_options.command();
@@ -248,6 +263,8 @@ impl WindowContext {
 
         // Create context for the Alacritty window.
         Ok(WindowContext {
+            #[cfg(target_os = "macos")]
+            _audio_bootstrap: audio_bootstrap,
             preserve_title,
             #[cfg(unix)]
             tmux: options.terminal_options.tmux,

@@ -130,6 +130,11 @@ Use `triterm msg create-window --tmux` to open a pane-enabled window in an
 existing Alacritty process. Closing or detaching from the window ends its tmux
 session and closes its panes.
 
+On macOS, typing `ssh audio-host` in the default zsh shell automatically starts
+a microphone and playback bridge when the remote PipeWire session is usable.
+FFmpeg is required locally. For supported cases, device defaults and fallback, see
+[two-way audio over SSH](docs/audio-over-ssh.md).
+
 ### Optional Zsh prompt navigation
 
 To edit a long command that wraps across several screen rows, add this after
