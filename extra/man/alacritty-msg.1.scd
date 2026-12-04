@@ -51,7 +51,7 @@ making it possible to control Alacritty without directly accessing it.
 
 			Override configuration file options.
 
-			Example: _alacritty msg create-window -o 'cursor.style="Beam"'_
+			Example: _triterm msg create-window -o 'cursor.style="Beam"'_
 
 		*-e, --command* _<COMMAND>..._
 
@@ -66,7 +66,7 @@ making it possible to control Alacritty without directly accessing it.
 
 			Configuration file options.
 
-			Example: _alacritty msg config 'cursor.style="Beam"'_
+			Example: _triterm msg config 'cursor.style="Beam"'_
 
 	*FLAGS*
 		*-r, --reset*

@@ -31,7 +31,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "alacritty"
+name = "triterm"
 version = "0.18.0-dev"
 dependencies = [
  "ahash",

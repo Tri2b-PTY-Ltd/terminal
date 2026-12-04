@@ -81,9 +81,30 @@ A guideline about contributing to Alacritty can be found in the
 
 ## tmux panes
 
-On Unix, run `alacritty --tmux` to open a window with an isolated session. This
-mode uses [tmux] 3.7 or newer from your PATH and starts with tmux's default
-bindings.
+On Unix, run `triterm --tmux` to open a window with an isolated session. This
+mode uses [tmux] 3.7 or newer and starts with tmux's default
+bindings. Its isolated server enables OSC 52 clipboard writes (`set-clipboard on`)
+and disables clipboard queries (`get-clipboard off`), so tmux copy mode and OSC 52
+writes from applications can copy text to the local system clipboard, including
+through SSH. Alacritty's `terminal.osc52` setting must allow copying (the default).
+Clipboard image transfer is separate from this text-only mechanism.
+
+On macOS, an isolated window also loads the optional clipboard helper's
+`~/.local/share/tri2b-terminal/ssh-image-paste/tmux.conf` if installed. This
+lets its configured paste shortcut handle clipboard text and, in a supported
+local or direct-SSH session, attach an image. The window still ignores the
+general `~/.tmux.conf`. Without the helper, keep Cmd+V bound to the native
+`Paste` action for text rather than sending the helper's private key sequence.
+
+Launching Triterm.app through Finder, Dock, or `open -a Triterm` enables this mode
+by default, including new windows created by the running app. Direct command-line
+launches still require `--tmux`. On macOS, tmux lookup checks PATH first, then
+`/opt/homebrew/bin` and `/usr/local/bin` for GUI launches without Homebrew in PATH.
+
+A configured `terminal.shell.program` of `tmux` (including an absolute path) is
+handled by the isolated session itself, which starts the default user shell.
+Other configured shells and explicit `-e` commands are preserved; an explicit
+`-e tmux` still requests a nested tmux invocation.
 
 - Press `Ctrl+b`, then `%`, to split the active pane side by side.
 - Press `Ctrl+b`, then `"`, to split the active pane into top and bottom panes.
@@ -92,9 +113,46 @@ bindings.
 - Move the pointer into a pane to focus it without clicking. Drag a border to
   resize the panes.
 
-Use `alacritty msg create-window --tmux` to open a pane-enabled window in an
+On macOS, these shortcuts are also available in `--tmux` windows:
+
+| Shortcut | Action |
+| --- | --- |
+| `Cmd+D` | Split the active pane side by side. |
+| `Cmd+Shift+D` | Split the active pane into top and bottom panes. |
+| `Cmd+Option+Arrow` | Resize the active pane in the arrow's direction. |
+| `Cmd+Enter` | Zoom the active pane; press again to restore the pane layout. |
+
+The tmux status row at the top of the window has a zoom icon at its right edge.
+Click `⤢` to zoom the active pane, then click `⤡` to restore the pane layout.
+This control is shared by the window and acts on the currently focused pane.
+
+Use `triterm msg create-window --tmux` to open a pane-enabled window in an
 existing Alacritty process. Closing or detaching from the window ends its tmux
 session and closes its panes.
+
+### Optional Zsh prompt navigation
+
+To edit a long command that wraps across several screen rows, add this after
+your Zsh key bindings in `~/.zshrc` and open a fresh Triterm pane:
+
+```zsh
+source /Applications/Triterm.app/Contents/Resources/triterm-prompt-navigation.zsh
+```
+
+For a source build, use the path to
+[`extra/zsh/triterm-prompt-navigation.zsh`](extra/zsh/triterm-prompt-navigation.zsh)
+instead. Up and Down navigate the visible rows of a wrapped command; on a
+single row the original arrow bindings still apply. Click on the command to
+place its real insertion cursor. Hold Shift for ordinary terminal selection,
+or set `TRITERM_PROMPT_NAV_MOUSE=0` before sourcing for arrow navigation only.
+Remove the source line to turn the feature off.
+
+The helper is off unless sourced and only acts in Zsh’s insert keymaps when
+the shell is running directly inside tmux: Triterm.app's default pane mode or `triterm --tmux`. Standalone
+sessions and a plain SSH shell are unchanged. It maps printable ASCII input
+with soft line wraps when the command fits in the pane. Text containing hard
+newlines, Unicode or tabs retains normal Zsh editing. It turns off mouse reporting when a command runs so
+full-screen apps keep their own keys and clicks.
 
 ## FAQ
 

@@ -93,6 +93,8 @@ pub struct Processor {
     initial_window_error: Option<Box<dyn Error>>,
     windows: HashMap<WindowId, WindowContext, RandomState>,
     proxy: EventLoopProxy<Event>,
+    #[cfg(target_os = "macos")]
+    reopen_handler: Option<crate::macos::ReopenHandler>,
     gl_config: Option<GlutinConfig>,
     #[cfg(unix)]
     global_ipc_options: ParsedOptions,
@@ -133,6 +135,8 @@ impl Processor {
             initial_window_error: None,
             cli_options,
             proxy,
+            #[cfg(target_os = "macos")]
+            reopen_handler: None,
             scheduler,
             gl_config: None,
             config: Rc::new(config),
@@ -231,7 +235,16 @@ impl ApplicationHandler<Event> for Processor {
     fn resumed(&mut self, _event_loop: &ActiveEventLoop) {}
 
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
-        if cause != StartCause::Init || self.cli_options.daemon {
+        if cause != StartCause::Init {
+            return;
+        }
+
+        #[cfg(target_os = "macos")]
+        {
+            self.reopen_handler = Some(crate::macos::ReopenHandler::new(self.proxy.clone()));
+        }
+
+        if self.cli_options.daemon {
             return;
         }
 
@@ -371,6 +384,13 @@ impl ApplicationHandler<Event> for Processor {
             },
             // Create a new terminal window.
             (EventType::CreateWindow(options), _) => {
+                #[cfg(target_os = "macos")]
+                let options = {
+                    let mut options = options;
+                    options.terminal_options.tmux |= self.cli_options.app_tmux;
+                    options
+                };
+
                 // XXX Ensure that no context is current when creating a new window,
                 // otherwise it may lock the backing buffer of the
                 // surface of current context when asking
@@ -423,7 +443,16 @@ impl ApplicationHandler<Event> for Processor {
                     {
                         window_context.remove()
                     },
-                    _ => return,
+                    Entry::Occupied(mut window_context) => {
+                        #[cfg(unix)]
+                        {
+                            window_context.get_mut().pty_exited = true;
+                        }
+                        #[cfg(not(unix))]
+                        let _ = &mut window_context;
+                        return;
+                    },
+                    Entry::Vacant(_) => return,
                 };
 
                 // Unschedule pending events.
@@ -670,6 +699,10 @@ pub struct ActionContext<'a, N, T> {
     pub display: &'a mut Display,
     pub message_buffer: &'a mut MessageBuffer,
     pub config: &'a UiConfig,
+    #[cfg(unix)]
+    pub tmux: bool,
+    #[cfg(unix)]
+    pub pty_exited: bool,
     pub cursor_blink_timed_out: &'a mut bool,
     pub prev_bell_cmd: &'a mut Option<Instant>,
     #[cfg(target_os = "macos")]
@@ -1483,6 +1516,16 @@ impl<'a, N: Notify + 'a, T: EventListener> input::ActionContext<T> for ActionCon
 
     fn config(&self) -> &UiConfig {
         self.config
+    }
+
+    #[cfg(unix)]
+    fn tmux(&self) -> bool {
+        self.tmux
+    }
+
+    #[cfg(unix)]
+    fn pty_exited(&self) -> bool {
+        self.pty_exited
     }
 
     #[cfg(target_os = "macos")]

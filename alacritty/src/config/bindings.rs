@@ -548,8 +548,10 @@ pub fn default_key_bindings() -> Vec<KeyBinding> {
 fn close_key_bindings() -> Vec<KeyBinding> {
     if cfg!(target_os = "macos") {
         bindings!(KeyBinding; "w", ModifiersState::SUPER; Action::ClosePaneOrQuit;)
+    } else if cfg!(unix) {
+        bindings!(KeyBinding; "w", ModifiersState::CONTROL, +BindingMode::TMUX, ~BindingMode::SEARCH; Action::ClosePaneOrQuit;)
     } else {
-        bindings!(KeyBinding; "w", ModifiersState::CONTROL, ~BindingMode::SEARCH; Action::ClosePaneOrQuit;)
+        Vec::new()
     }
 }
 
@@ -593,6 +595,14 @@ pub fn platform_key_bindings() -> Vec<KeyBinding> {
     bindings!(
         KeyBinding;
         Insert, ModifiersState::SHIFT, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x1b[2;2~".into());
+        // Pane controls use the isolated tmux server's default C-b prefix bindings.
+        "d", ModifiersState::SUPER, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02%".into());
+        "d", ModifiersState::SUPER | ModifiersState::SHIFT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\"".into());
+        ArrowUp, ModifiersState::SUPER | ModifiersState::ALT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\x1b[1;5A".into());
+        ArrowDown, ModifiersState::SUPER | ModifiersState::ALT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\x1b[1;5B".into());
+        ArrowRight, ModifiersState::SUPER | ModifiersState::ALT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\x1b[1;5C".into());
+        ArrowLeft, ModifiersState::SUPER | ModifiersState::ALT, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02\x1b[1;5D".into());
+        Enter, ModifiersState::SUPER, +BindingMode::TMUX, ~BindingMode::VI, ~BindingMode::SEARCH; Action::Esc("\x02z".into());
         // Tabbing api.
         "t",    ModifiersState::SUPER;                                         Action::CreateNewTab;
         "]",    ModifiersState::SUPER | ModifiersState::SHIFT;                 Action::SelectNextTab;
@@ -777,6 +787,7 @@ bitflags! {
         const SEARCH                 = 0b0001_0000;
         const DISAMBIGUATE_ESC_CODES = 0b0010_0000;
         const REPORT_ALL_KEYS_AS_ESC = 0b0100_0000;
+        const TMUX                   = 0b1000_0000;
     }
 }
 
@@ -1278,6 +1289,10 @@ mod tests {
     #[test]
     fn close_shortcut_dispatches_pane_close() {
         let bindings = close_key_bindings();
+        if !cfg!(unix) {
+            assert!(bindings.is_empty());
+            return;
+        }
         assert_eq!(bindings.len(), 1);
         let binding = &bindings[0];
         assert_eq!(binding.action, Action::ClosePaneOrQuit);
@@ -1294,6 +1309,8 @@ mod tests {
         );
         if !cfg!(target_os = "macos") {
             assert!(binding.notmode.contains(BindingMode::SEARCH));
+            assert!(!binding.is_triggered_by(BindingMode::empty(), binding.mods, &binding.trigger));
+            assert!(binding.is_triggered_by(BindingMode::TMUX, binding.mods, &binding.trigger));
         }
     }
 

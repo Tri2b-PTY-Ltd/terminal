@@ -1,6 +1,6 @@
 name: CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 env:
   CARGO_TERM_COLOR: always
@@ -21,7 +21,7 @@ jobs:
         run: cargo test -p alacritty_terminal --no-default-features
       - name: Oldstable
         run: |
-          rustup default $(cat Cargo.toml | grep "rust-version" | sed 's/.*"\(.*\)".*/\1/')
+          rustup default "$(cat Cargo.toml | grep "rust-version" | sed 's/.*"\(.*\)".*/\1/')"
           cargo test
       - name: Clippy
         run: |
@@ -35,3 +35,44 @@ jobs:
         run: rustup update && rustup target add x86_64-apple-darwin
       - name: Build
         run: cargo build --target=x86_64-apple-darwin
+
+  build-macos-installer:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.base_ref == 'tri2b/main') ||
+      github.ref == 'refs/heads/tri2b/main'
+    # The Intel runner cross-compiles both slices and avoids the arm64 hosted runner queue.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          brew install scdoc tmux
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Test opt-in Zsh prompt navigation
+        run: |
+          zsh -n extra/zsh/triterm-prompt-navigation.zsh
+          python3 scripts/test-zsh-prompt-navigation.py
+      - name: Build universal installer
+        run: |
+          mkdir -p target/release
+          make dmg-universal
+      - name: Verify installer
+        run: |
+          lipo target/release/osx/Triterm.app/Contents/MacOS/triterm -verify_arch arm64 x86_64
+          plutil -lint target/release/osx/Triterm.app/Contents/Info.plist
+          cmp extra/zsh/triterm-prompt-navigation.zsh target/release/osx/Triterm.app/Contents/Resources/triterm-prompt-navigation.zsh
+          codesign --verify --deep --strict target/release/osx/Triterm.app
+          hdiutil verify target/release/osx/Triterm.dmg
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Triterm-macOS-universal
+          path: target/release/osx/Triterm.dmg
+          archive: false
+          if-no-files-found: error

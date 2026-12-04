@@ -1,0 +1,67 @@
+name: Tri2b executable builds
+
+on:
+  push:
+    branches: [tri2b/main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TARGET_DIR: target
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: Linux
+            arch: X64
+            runner: [self-hosted, tri2b-terminal-v2, Linux, X64]
+            target: x86_64-unknown-linux-gnu
+          - os: macOS
+            arch: X64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: macOS
+            arch: ARM64
+            runner: macos-latest
+            target: aarch64-apple-darwin
+          - os: Windows
+            arch: X64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - os: Windows
+            arch: ARM64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.target }}
+
+      - name: Build release executable
+        run: cargo build --locked --release --package triterm --bin triterm --target ${{ matrix.target }}
+
+      - name: Archive Unix executable
+        if: runner.os != 'Windows'
+        run: tar -czf triterm.tar.gz -C target/${{ matrix.target }}/release triterm
+
+      - name: Upload executable
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: triterm-${{ matrix.target }}-${{ github.sha }}
+          path: ${{ runner.os == 'Windows' && format('target/{0}/release/triterm.exe', matrix.target) || 'triterm.tar.gz' }}
+          if-no-files-found: error

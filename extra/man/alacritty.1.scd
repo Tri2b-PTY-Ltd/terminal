@@ -92,7 +92,7 @@ set of features with high performance.
 
 	Override configuration file options.
 
-	Example: _alacritty -o 'cursor.style="Beam"'_
+	Example: _triterm -o 'cursor.style="Beam"'_
 
 *--socket* _<SOCKET>_
 

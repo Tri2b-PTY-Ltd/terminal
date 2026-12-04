@@ -8,7 +8,7 @@
     <name>Christian Duerr</name>
   </developer>
 
-  <name>Alacritty</name>
+  <name>Triterm</name>
 
   <project_license>Apache-2.0</project_license>
   <metadata_license>MIT</metadata_license>
@@ -16,7 +16,7 @@
   <summary>A cross-platform, OpenGL terminal emulator</summary>
   <description>
     <p>
-      Alacritty is a modern terminal emulator that comes with sensible defaults,
+      Triterm is a modern terminal emulator that comes with sensible defaults,
       but allows for extensive configuration. By integrating with other
       applications, rather than reimplementing their functionality, it manages
       to provide a flexible set of features with high performance.
@@ -35,7 +35,7 @@
   <screenshots>
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/alacritty/alacritty/0a1e735cf6b13da1dbe5d161d17c8aa6c1692204/extra/promo/alacritty-readme.png</image>
-      <caption>Alacritty with default theme showing neovim</caption>
+      <caption>Triterm with default theme showing neovim</caption>
     </screenshot>
   </screenshots>
 

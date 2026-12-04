@@ -17,9 +17,9 @@ use crate::config::ui_config::Program;
 use crate::config::window::{Class, Identity};
 use crate::logging::LOG_TARGET_IPC_CONFIG;
 
-/// CLI options for the main Alacritty executable.
+/// CLI options for the main Triterm executable.
 #[derive(Parser, Default, Debug)]
-#[clap(author, about, version = env!("VERSION"))]
+#[clap(name = "triterm", author, about, version = env!("VERSION"))]
 pub struct Options {
     /// Print all events to STDOUT.
     #[clap(long)]
@@ -29,7 +29,7 @@ pub struct Options {
     #[clap(long, conflicts_with("daemon"))]
     pub ref_test: bool,
 
-    /// X11 window ID to embed Alacritty within (decimal or hexadecimal with "0x" prefix).
+    /// X11 window ID to embed Triterm within (decimal or hexadecimal with "0x" prefix).
     #[clap(long)]
     pub embed: Option<String>,
 
@@ -66,6 +66,11 @@ pub struct Options {
     #[clap(long)]
     pub daemon: bool,
 
+    /// Default to tmux for windows created by a Launch Services app process.
+    #[cfg(target_os = "macos")]
+    #[clap(skip)]
+    pub app_tmux: bool,
+
     /// CLI options for config overrides.
     #[clap(skip)]
     pub config_options: ParsedOptions,
@@ -81,7 +86,22 @@ pub struct Options {
 
 impl Options {
     pub fn new() -> Self {
+        #[cfg(target_os = "macos")]
+        let app_tmux = {
+            let marker = std::env::var_os("TRITERM_APP_TMUX");
+            // SAFETY: Options are loaded at startup, before any threads or child
+            // processes are created. Never pass the app-only marker to shells.
+            unsafe { std::env::remove_var("TRITERM_APP_TMUX") };
+            marker.is_some_and(|value| value == "1")
+        };
+
         let mut options = Self::parse();
+
+        #[cfg(target_os = "macos")]
+        {
+            options.app_tmux = app_tmux;
+            options.window_options.terminal_options.tmux |= app_tmux;
+        }
 
         // Parse CLI config overrides.
         options.config_options = options.window_options.config_overrides();
@@ -215,7 +235,7 @@ impl From<TerminalOptions> for PtyOptions {
 /// Window specific cli options which can be passed to new windows via IPC.
 #[derive(Serialize, Deserialize, Args, Default, Debug, Clone, PartialEq, Eq)]
 pub struct WindowIdentity {
-    /// Defines the window title [default: Alacritty].
+    /// Defines the window title [default: Triterm].
     #[clap(short = 'T', short_alias('t'), long)]
     pub title: Option<String>,
 
@@ -244,7 +264,7 @@ pub enum Subcommands {
     Migrate(MigrateOptions),
 }
 
-/// Send a message to the Alacritty socket.
+/// Send a message to the Triterm socket.
 #[cfg(unix)]
 #[derive(Args, Debug)]
 pub struct MessageOptions {
@@ -261,13 +281,13 @@ pub struct MessageOptions {
 #[cfg(unix)]
 #[derive(Subcommand, Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub enum SocketMessage {
-    /// Create a new window in the same Alacritty process.
+    /// Create a new window in the same Triterm process.
     CreateWindow(WindowOptions),
 
-    /// Update the Alacritty configuration.
+    /// Update the Triterm configuration.
     Config(IpcConfig),
 
-    /// Read runtime Alacritty configuration.
+    /// Read runtime Triterm configuration.
     GetConfig(IpcGetConfig),
 }
 
@@ -546,12 +566,12 @@ mod tests {
         let mut clap = Options::command();
 
         for (shell, file) in &[
-            (Shell::Bash, "alacritty.bash"),
-            (Shell::Fish, "alacritty.fish"),
-            (Shell::Zsh, "_alacritty"),
+            (Shell::Bash, "triterm.bash"),
+            (Shell::Fish, "triterm.fish"),
+            (Shell::Zsh, "_triterm"),
         ] {
             let mut generated = Vec::new();
-            clap_complete::generate(*shell, &mut clap, "alacritty", &mut generated);
+            clap_complete::generate(*shell, &mut clap, "triterm", &mut generated);
             let generated = String::from_utf8_lossy(&generated);
 
             let mut completion = String::new();
@@ -563,11 +583,11 @@ mod tests {
 
         // NOTE: Use this to generate new completions.
         //
-        // let mut file = File::create("../extra/completions/alacritty.bash").unwrap();
-        // clap_complete::generate(Shell::Bash, &mut clap, "alacritty", &mut file);
-        // let mut file = File::create("../extra/completions/alacritty.fish").unwrap();
-        // clap_complete::generate(Shell::Fish, &mut clap, "alacritty", &mut file);
-        // let mut file = File::create("../extra/completions/_alacritty").unwrap();
-        // clap_complete::generate(Shell::Zsh, &mut clap, "alacritty", &mut file);
+        // let mut file = File::create("../extra/completions/triterm.bash").unwrap();
+        // clap_complete::generate(Shell::Bash, &mut clap, "triterm", &mut file);
+        // let mut file = File::create("../extra/completions/triterm.fish").unwrap();
+        // clap_complete::generate(Shell::Fish, &mut clap, "triterm", &mut file);
+        // let mut file = File::create("../extra/completions/_triterm").unwrap();
+        // clap_complete::generate(Shell::Zsh, &mut clap, "triterm", &mut file);
     }
 }
