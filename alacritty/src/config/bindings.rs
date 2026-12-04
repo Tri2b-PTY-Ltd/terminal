@@ -172,6 +172,9 @@ pub enum Action {
     /// Minimize the Alacritty window.
     Minimize,
 
+    /// Close the focused tmux pane, or quit outside tmux mode.
+    ClosePaneOrQuit,
+
     /// Quit Alacritty.
     Quit,
 
@@ -536,9 +539,18 @@ pub fn default_key_bindings() -> Vec<KeyBinding> {
         Enter, ModifiersState::SHIFT,       +BindingMode::SEARCH, ~BindingMode::VI; SearchAction::SearchFocusPrevious;
     );
 
+    bindings.extend(close_key_bindings());
     bindings.extend(platform_key_bindings());
 
     bindings
+}
+
+fn close_key_bindings() -> Vec<KeyBinding> {
+    if cfg!(target_os = "macos") {
+        bindings!(KeyBinding; "w", ModifiersState::SUPER; Action::ClosePaneOrQuit;)
+    } else {
+        bindings!(KeyBinding; "w", ModifiersState::CONTROL, ~BindingMode::SEARCH; Action::ClosePaneOrQuit;)
+    }
 }
 
 #[cfg(not(any(target_os = "macos", test)))]
@@ -612,7 +624,6 @@ pub fn platform_key_bindings() -> Vec<KeyBinding> {
         "h",    ModifiersState::SUPER   | ModifiersState::ALT;                 Action::HideOtherApplications;
         "m",    ModifiersState::SUPER;                                         Action::Minimize;
         "q",    ModifiersState::SUPER;                                         Action::Quit;
-        "w",    ModifiersState::SUPER;                                         Action::Quit;
         "f",    ModifiersState::SUPER, ~BindingMode::SEARCH;                   Action::SearchForward;
         "b",    ModifiersState::SUPER, ~BindingMode::SEARCH;                   Action::SearchBackward;
         "+" => KeyLocation::Numpad, ModifiersState::SUPER;                     Action::IncreaseFontSize;
@@ -1261,6 +1272,28 @@ mod tests {
                 notmode: BindingMode::empty(),
                 trigger: Default::default(),
             }
+        }
+    }
+
+    #[test]
+    fn close_shortcut_dispatches_pane_close() {
+        let bindings = close_key_bindings();
+        assert_eq!(bindings.len(), 1);
+        let binding = &bindings[0];
+        assert_eq!(binding.action, Action::ClosePaneOrQuit);
+        assert_eq!(
+            binding.trigger,
+            BindingKey::Keycode {
+                key: Key::Character("w".into()),
+                location: KeyLocation::Standard,
+            }
+        );
+        assert_eq!(
+            binding.mods,
+            if cfg!(target_os = "macos") { ModifiersState::SUPER } else { ModifiersState::CONTROL }
+        );
+        if !cfg!(target_os = "macos") {
+            assert!(binding.notmode.contains(BindingMode::SEARCH));
         }
     }
 

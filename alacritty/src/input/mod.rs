@@ -343,6 +343,22 @@ impl<T: EventListener> Execute<T> for Action {
             #[cfg(not(target_os = "macos"))]
             Action::Hide => ctx.window().set_visible(false),
             Action::Minimize => ctx.window().set_minimized(true),
+            Action::ClosePaneOrQuit => {
+                #[cfg(unix)]
+                match crate::tmux::close_focused_pane(ctx.window().id().into()) {
+                    Ok(true) => {
+                        // Let the PTY exit close the window after the final pane is killed.
+                        ctx.window().hold = false;
+                        return;
+                    },
+                    Ok(false) => (),
+                    Err(err) => {
+                        log::warn!("Could not close focused tmux pane: {err}");
+                        return;
+                    },
+                }
+                Action::Quit.execute(ctx);
+            },
             Action::Quit => {
                 ctx.window().hold = false;
                 ctx.terminal_mut().exit();
