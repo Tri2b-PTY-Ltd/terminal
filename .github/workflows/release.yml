@@ -1,102 +1,47 @@
-name: Release
+name: Triterm Release
 
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+    tags:
+      - "triterm-v*"
+
+permissions:
+  contents: write
 
 env:
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   CARGO_TERM_COLOR: always
 
 jobs:
   macos:
-    runs-on: macos-latest
-
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: brew install scdoc
-      - name: Install ARM target
-        run: rustup update && rustup target add aarch64-apple-darwin && rustup target add x86_64-apple-darwin
-      - name: Test
-        run: cargo test --release --target=x86_64-apple-darwin
-      - name: Build ARM
-        run: cargo build --release --target=aarch64-apple-darwin
-      - name: Make DMG
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          brew install scdoc tmux
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - name: Build universal installer
         run: make dmg-universal
-      - name: Upload Application
+      - name: Verify installer
         run: |
-          mv ./target/release/osx/Triterm.dmg ./Triterm-${GITHUB_REF##*/}.dmg
-          ./.github/workflows/upload_asset.sh ./Triterm-${GITHUB_REF##*/}.dmg $GITHUB_TOKEN
-
-  windows:
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            arch: x64
-          - os: windows-11-arm
-            arch: arm64
-
-    runs-on: ${{ matrix.os }}
-
-    defaults:
-      run:
-        shell: bash
-
-    steps:
-      - uses: actions/checkout@v4
-      - name: Test
-        run: cargo test --release
-      - name: Build
-        run: cargo build --release
-      - name: Upload portable executable
+          lipo target/release/osx/Triterm.app/Contents/MacOS/triterm -verify_arch arm64 x86_64
+          plutil -lint target/release/osx/Triterm.app/Contents/Info.plist
+          codesign --verify --deep --strict target/release/osx/Triterm.app
+          hdiutil verify target/release/osx/Triterm.dmg
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          cp ./target/release/triterm.exe ./Triterm-${GITHUB_REF##*/}-${{ matrix.arch }}-portable.exe
-          ./.github/workflows/upload_asset.sh \
-            ./Triterm-${GITHUB_REF##*/}-${{ matrix.arch }}-portable.exe $GITHUB_TOKEN
-      - name: Install WiX
-        run: dotnet tool install --global wix --version 4.0.5
-      - name: Create msi installer
-        run: |
-          wix extension add WixToolset.UI.wixext/4.0.5 WixToolset.Util.wixext/4.0.5
-          wix build -arch "${{ matrix.arch }}" -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext \
-          -out "./Triterm-${GITHUB_REF##*/}-${{ matrix.arch }}-installer.msi" "alacritty/windows/wix/alacritty.wxs"
-      - name: Upload msi installer
-        run: |
-          ./.github/workflows/upload_asset.sh \
-            ./Triterm-${GITHUB_REF##*/}-${{ matrix.arch }}-installer.msi $GITHUB_TOKEN
-
-  linux:
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: |
-          sudo apt update
-          sudo apt install cmake pkg-config libfreetype6-dev libfontconfig1-dev \
-            libxcb-xfixes0-dev libxkbcommon-dev python3 scdoc
-      - name: Test
-        run: cargo test --release
-      - name: Generate manpages
-        run: |
-          scdoc < extra/man/alacritty.1.scd | gzip -c > "./alacritty.1.gz"
-          scdoc < extra/man/alacritty-msg.1.scd | gzip -c > "./alacritty-msg.1.gz"
-          scdoc < extra/man/alacritty.5.scd | gzip -c > "./alacritty.5.gz"
-          scdoc < extra/man/alacritty-bindings.5.scd | gzip -c > "./alacritty-bindings.5.gz"
-          scdoc < extra/man/alacritty-escapes.7.scd | gzip -c > "./alacritty-escapes.7.gz"
-      - name: Upload Assets
-        run: |
-          mv ./extra/logo/alacritty-term.svg ./Alacritty.svg
-          ./.github/workflows/upload_asset.sh ./Alacritty.svg $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./alacritty.1.gz $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./alacritty-msg.1.gz $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./alacritty.5.gz $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./alacritty-bindings.5.gz $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./alacritty-escapes.7.gz $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./extra/completions/triterm.bash $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./extra/completions/triterm.fish $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./extra/completions/_triterm $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./extra/linux/Alacritty.desktop $GITHUB_TOKEN
-          ./.github/workflows/upload_asset.sh ./extra/alacritty.info $GITHUB_TOKEN
+          version="${GITHUB_REF_NAME#triterm-v}"
+          prerelease=()
+          if [[ "$version" == *-* ]]; then
+            prerelease+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" target/release/osx/Triterm.dmg \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Triterm $version" \
+            --notes "Triterm $version. Universal macOS installer (Apple Silicon and Intel). The app is ad-hoc signed; macOS may require opening it through Privacy & Security." \
+            "${prerelease[@]}"

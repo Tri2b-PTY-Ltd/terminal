@@ -45,6 +45,8 @@ mod panic;
 mod polling;
 mod renderer;
 mod scheduler;
+#[cfg(target_os = "macos")]
+mod ssh_audio;
 mod string;
 #[cfg(unix)]
 mod tmux;
@@ -71,6 +73,10 @@ use crate::macos::locale;
 use crate::polling::{IoListener, ipc};
 
 fn main() -> Result<(), Box<dyn Error>> {
+    #[cfg(target_os = "macos")]
+    if env::args_os().nth(1).is_some_and(|arg| arg == "ssh-audio") {
+        std::process::exit(ssh_audio::entry());
+    }
     #[cfg(windows)]
     panic::attach_handler();
 
