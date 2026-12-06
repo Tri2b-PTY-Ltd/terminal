@@ -168,22 +168,6 @@ fn session_args(
             "on",
             ";",
             "set-option",
-            "-g",
-            "status-position",
-            "top",
-            ";",
-            "set-option",
-            "-g",
-            "status-right",
-            " #{?window_zoomed_flag,⤡,⤢} ",
-            ";",
-            "bind-key",
-            "-n",
-            "MouseDown1StatusRight",
-            "resize-pane",
-            "-Z",
-            ";",
-            "set-option",
             "-s",
             "exit-unattached",
             "on",
@@ -207,7 +191,8 @@ fn session_args(
         // from ~/.tmux.conf. Load the clipboard-only config before it receives input.
         args.extend(["source-file", "-q", "--", config, ";"].map(String::from));
     }
-    args.push(String::from("new-session"));
+    // Hide the status row only on Triterm's private tmux server.
+    args.extend(["set-option", "-g", "status", "off", ";", "new-session"].map(String::from));
 
     if let Some(program) = program {
         // tmux invokes a shell for a single command argument. Pass multiple arguments so
@@ -239,6 +224,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn status_is_disabled_before_creating_session() {
+        for config in [None, Some("/tmp/triterm clipboard.conf")] {
+            let args = session_args(String::from("status-test"), None, config);
+            assert_eq!(
+                &args[args.len() - 6..],
+                ["set-option", "-g", "status", "off", ";", "new-session"],
+            );
+            assert!(!args.iter().any(|arg| arg == "MouseDown1StatusRight"));
+        }
+    }
+
+    #[test]
     fn hover_requires_tmux_3_7() {
         for version in ["tmux 3.7", "tmux 3.7a\n", "tmux 3.10", "tmux 4.0"] {
             assert!(supports_hover(version), "{version}");
@@ -267,7 +264,13 @@ mod tests {
         let args = session_args(String::from("clipboard-test"), None, Some(bridge));
         assert_eq!(&args[..4], ["-L", "clipboard-test", "-f", "/dev/null"]);
         assert!(
-            args.ends_with(&["source-file", "-q", "--", bridge, ";", "new-session"].map(String::from))
+            args.ends_with(
+                &[
+                    "source-file", "-q", "--", bridge, ";", "set-option", "-g", "status", "off",
+                    ";", "new-session",
+                ]
+                .map(String::from),
+            )
         );
         let args = session_args(String::from("clipboard-test"), None, None);
         assert!(!args.iter().any(|arg| arg == "source-file"));
