@@ -63,6 +63,8 @@ pub struct WindowContext {
     preserve_title: bool,
     #[cfg(unix)]
     tmux: bool,
+    #[cfg(unix)]
+    pub(crate) pty_exited: bool,
     #[cfg(not(windows))]
     master_fd: RawFd,
     #[cfg(not(windows))]
@@ -251,6 +253,8 @@ impl WindowContext {
             preserve_title,
             #[cfg(unix)]
             tmux: options.terminal_options.tmux,
+            #[cfg(unix)]
+            pty_exited: false,
             terminal,
             display,
             #[cfg(not(windows))]
@@ -464,6 +468,8 @@ impl WindowContext {
             preserve_title: self.preserve_title,
             #[cfg(unix)]
             tmux: self.tmux,
+            #[cfg(unix)]
+            pty_exited: self.pty_exited,
             config: &self.config,
             event_proxy,
             #[cfg(target_os = "macos")]

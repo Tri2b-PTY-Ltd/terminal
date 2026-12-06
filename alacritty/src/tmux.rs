@@ -29,13 +29,66 @@ pub fn shell(
         )));
     }
 
-    let socket = format!("alacritty-{}-{window_id}", process::id());
+    let socket = socket_name(window_id);
     #[cfg(target_os = "macos")]
     let clipboard = macos_clipboard_config();
     #[cfg(not(target_os = "macos"))]
     let clipboard: Option<String> = None;
     let args = session_args(socket, pane_program(command, configured_shell), clipboard.as_deref());
     Ok(Shell::new(executable, args))
+}
+
+fn socket_name(window_id: u64) -> String {
+    format!("alacritty-{}-{window_id}", process::id())
+}
+
+/// Return true when closing the last pane of the attached session.
+pub fn close_focused_pane(window_id: u64) -> io::Result<bool> {
+    #[cfg(target_os = "macos")]
+    let executable = executable()?;
+    #[cfg(not(target_os = "macos"))]
+    let executable = String::from("tmux");
+
+    close_pane(&socket_name(window_id), |args| {
+        let output = Command::new(&executable).args(args).output()?;
+        if !output.status.success() {
+            return Err(io::Error::other(String::from_utf8_lossy(&output.stderr).into_owned()));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    })
+}
+
+fn close_pane(socket: &str, mut run: impl FnMut(&[&str]) -> io::Result<String>) -> io::Result<bool> {
+    // The private server belongs to this terminal window. Require exactly one attached
+    // client so a detached session or an unexpected second client cannot be selected.
+    let clients = run(&[
+        "-L",
+        socket,
+        "list-clients",
+        "-F",
+        "#{pane_id} #{session_windows} #{window_panes}",
+    ])?;
+    let mut lines = clients.lines();
+    let mut fields = lines.next().unwrap_or_default().split_whitespace();
+    let pane = fields.next().unwrap_or_default();
+    let windows = fields.next().and_then(|count| count.parse::<std::num::NonZeroU32>().ok());
+    let panes = fields.next().and_then(|count| count.parse::<std::num::NonZeroU32>().ok());
+    let (Some(windows), Some(panes)) = (windows, panes) else {
+        return Err(io::Error::other("Could not identify the window's focused tmux pane"));
+    };
+    if lines.next().is_some()
+        || fields.next().is_some()
+        || !pane.starts_with('%')
+        || pane.len() < 2
+        || !pane[1..].bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Err(io::Error::other("Could not identify the window's focused tmux pane"));
+    }
+
+    // Use the pane ID captured above, never tmux's implicit most-recent session.
+    // Killing the final pane exits its session and the attached PTY client.
+    run(&["-L", socket, "kill-pane", "-t", pane])?;
+    Ok(windows.get() == 1 && panes.get() == 1)
 }
 
 /// Launch Services may provide only the system PATH, without Homebrew.
@@ -261,5 +314,109 @@ mod tests {
                 .map(String::from)
             )
         );
+    }
+
+    #[test]
+    fn close_dispatch_targets_the_attached_clients_pane() {
+        let mut calls = Vec::new();
+        let last_pane = close_pane("private-window", |args| {
+            calls.push(args.iter().map(|arg| (*arg).to_owned()).collect::<Vec<_>>());
+            Ok(if args[2] == "list-clients" { "%42 1 2\n".into() } else { String::new() })
+        })
+        .unwrap();
+        assert!(!last_pane);
+        assert_eq!(
+            calls[0],
+            ["-L", "private-window", "list-clients", "-F", "#{pane_id} #{session_windows} #{window_panes}"]
+        );
+        assert_eq!(calls[1], ["-L", "private-window", "kill-pane", "-t", "%42"]);
+    }
+
+    #[test]
+    fn close_refuses_uncertain_clients_and_query_errors() {
+        for clients in ["", "%1 1 1\n%2 1 1\n", "not-a-pane 1 1\n", "% 1 1\n", "%1 0 1\n"] {
+            let mut calls = 0;
+            assert!(
+                close_pane("private-window", |_| {
+                    calls += 1;
+                    Ok(clients.into())
+                })
+                .is_err()
+            );
+            assert_eq!(calls, 1, "must not kill a pane for {clients:?}");
+        }
+        assert!(close_pane("private-window", |_| Err(io::Error::other("query failed"))).is_err());
+    }
+
+    #[test]
+    fn close_multi_pane_then_final_pane() {
+        use std::process::Stdio;
+        use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+        // Exercise actual tmux targeting when the optional executable is installed.
+        if Command::new("tmux").arg("-V").output().is_err() {
+            return;
+        }
+        let socket = format!(
+            "alacritty-close-test-{}-{}",
+            process::id(),
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        );
+        struct Server(String);
+        impl Drop for Server {
+            fn drop(&mut self) {
+                let _ = Command::new("tmux").args(["-L", &self.0, "kill-server"]).output();
+            }
+        }
+        let _server = Server(socket.clone());
+        let run = |args: &[&str]| -> io::Result<String> {
+            let output = Command::new("tmux").args(args).output()?;
+            if !output.status.success() {
+                return Err(io::Error::other(String::from_utf8_lossy(&output.stderr).into_owned()));
+            }
+            Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+        };
+        run(&["-L", &socket, "-f", "/dev/null", "new-session", "-d", "-s", "test", "sleep 60"])
+            .unwrap();
+        run(&["-L", &socket, "split-window", "-t", "test:", "sleep 60"]).unwrap();
+        // A control-mode client gives the test a real attached client without a GUI/PTY.
+        let mut client = Command::new("tmux")
+            .args(["-L", &socket, "-C", "attach-session", "-t", "test"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let pane = loop {
+            let pane = run(&["-L", &socket, "list-clients", "-F", "#{pane_id}"]).unwrap();
+            if !pane.trim().is_empty() {
+                break pane.trim().to_owned();
+            }
+            assert!(Instant::now() < deadline, "tmux client did not attach");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(
+            run(&["-L", &socket, "display-message", "-p", "-t", "test:", "#{window_panes}"])
+                .unwrap()
+                .trim(),
+            "2"
+        );
+        // A detached session on the same server must never become the close target.
+        run(&["-L", &socket, "new-session", "-d", "-s", "unrelated", "sleep 60"]).unwrap();
+        assert!(!close_pane(&socket, run).unwrap());
+        let remaining =
+            run(&["-L", &socket, "list-panes", "-t", "test:", "-F", "#{pane_id}"]).unwrap();
+        assert_eq!(remaining.lines().count(), 1);
+        assert_ne!(remaining.trim(), pane, "the focused pane must be removed");
+        assert!(client.try_wait().unwrap().is_none(), "client must survive with a remaining pane");
+        assert!(close_pane(&socket, run).unwrap());
+        assert!(run(&["-L", &socket, "has-session", "-t", "test"]).is_err());
+        run(&["-L", &socket, "has-session", "-t", "unrelated"]).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while client.try_wait().unwrap().is_none() {
+            assert!(Instant::now() < deadline, "final pane must terminate the attached client");
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
