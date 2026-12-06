@@ -18,16 +18,32 @@ use std::time::{Duration, Instant};
 const VERBOSE: &str = "LogVerbose=clientloop.c:client_status_confirm():*";
 const RUNTIME: &str = "export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}; ";
 
+// WirePlumber marks global properties with an optional asterisk.
+const SINK_PATTERN: &str = r#"s/^[[:space:]]*[*]\{0,1\}[[:space:]]*node[.]name = "\([^"]*\)"$/\1/p"#;
+
+fn destination(args: &[std::ffi::OsString]) -> Option<&str> {
+    match args {
+        [host] => host.to_str().filter(|host| !host.is_empty() && !host.starts_with('-')),
+        _ => None,
+    }
+}
+
 pub fn entry() -> i32 {
     let args: Vec<_> = std::env::args_os().skip(2).collect();
-    let destination = args.first().and_then(|arg| arg.to_str());
-    let eligible = args.len() == 1
-        && destination.is_some_and(|host| !host.is_empty() && !host.starts_with('-'))
-        && [0, 1, 2].into_iter().all(|fd| unsafe { libc::isatty(fd) == 1 });
-    if !eligible || !compatible(destination.unwrap_or_default()) {
+    if matches!(args.as_slice(), [arg] if arg == "--help" || arg == "-h") {
+        println!("Usage: triterm ssh-audio <host>
+Enables the Mac microphone and remote playback for this SSH session.");
+        return 0;
+    }
+    let Some(host) = destination(&args) else {
+        eprintln!("Usage: triterm ssh-audio <host>");
+        return 2;
+    };
+    if ![0, 1, 2].into_iter().all(|fd| unsafe { libc::isatty(fd) == 1 }) || !compatible(host) {
+        eprintln!("Triterm audio unavailable; connecting without audio.");
         return fallback(&args);
     }
-    match session(destination.unwrap()) {
+    match session(host) {
         Ok(status) => status,
         Err(error) => {
             // Setup errors occur before foreground SSH is started. Once started,
@@ -156,7 +172,7 @@ fn session(destination: &str) -> io::Result<i32> {
             attempted = true;
             let path = directory.path().join("probe");
             if let Ok(file) = File::create(&path) {
-                let script = format!("{RUNTIME}test -S \"$XDG_RUNTIME_DIR/pipewire-0\" && command -v pw-cat >/dev/null && command -v wpctl >/dev/null && sink=$(wpctl inspect @DEFAULT_AUDIO_SINK@ | sed -n 's/^[[:space:]]*node.name = \"\\([^\"]*\\)\"$/\\1/p') && test -n \"$sink\" && printf 'TRITERM_PIPEWIRE:%s\\n' \"$sink\"");
+                let script = format!("{RUNTIME}test -S \"$XDG_RUNTIME_DIR/pipewire-0\" && command -v pw-cat >/dev/null && command -v wpctl >/dev/null && sink=$(wpctl inspect @DEFAULT_AUDIO_SINK@ | sed -n '{SINK_PATTERN}') && test -n \"$sink\" && printf 'TRITERM_PIPEWIRE:%s\\n' \"$sink\"");
                 if let Ok(child) = sidecar(&socket, destination).arg(script)
                     .stdout(file).spawn() {
                     probe = Some((child, path, Instant::now()));
@@ -320,4 +336,31 @@ fn start_audio(socket: &Path, destination: &str, sink: &str, children: &mut Side
         "-vn", "-ac", "1", "-ar", "48000", "-f", "s16le", "pipe:1",
     ]).stdin(Stdio::null()).stdout(input).stderr(Stdio::null()).spawn()?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_audio_command_only_accepts_one_destination() {
+        assert_eq!(destination(&["user@host".into()]), Some("user@host"));
+        for invalid in [vec![], vec!["".into()], vec!["-oProxyCommand=no".into()], vec!["host".into(), "command".into()]] {
+            assert_eq!(destination(&invalid), None);
+        }
+    }
+
+    #[test]
+    fn sink_probe_accepts_starred_and_unstarred_node_names() {
+        for property in [r#"  * node.name = "auto_null""#, r#"    node.name = "auto_null""#] {
+            let mut sed = Command::new("/usr/bin/sed").args(["-n", SINK_PATTERN])
+                .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+            writeln!(sed.stdin.take().unwrap(), "  * nodeXname = \"not-a-node\"
+{property}").unwrap();
+            let output = sed.wait_with_output().unwrap();
+            assert!(output.status.success());
+            assert_eq!(output.stdout, b"auto_null
+");
+        }
+    }
 }

@@ -1,15 +1,15 @@
 # Two-way audio over SSH from macOS
 
 This playbook sends the Mac microphone to a remote PipeWire application and
-returns remote playback to the Mac. It uses FFmpeg and two SSH stdio streams;
-Triterm automatically supervises these streams for a directly typed `ssh audio-host`
-in its default macOS zsh shell, including the initial pane and splits in its
-isolated `--tmux` session. The manual recipe below also works without integration.
+returns remote playback to the Mac. It uses FFmpeg and two SSH stdio streams.
+Ordinary `ssh` never starts the bridge. The manual recipe below also works
+without the Triterm integration.
 
-## Automatic audio in Triterm
+## Opt in for one SSH session
 
-Open a new Triterm window using `/bin/zsh` as its default shell and type
-`ssh audio-host`, replacing the destination with your configured SSH alias.
+From a Mac-local terminal pane, run `triterm ssh-audio audio-host`, replacing the
+destination with your configured SSH alias. This explicitly enables sending your
+Mac microphone to that host and receiving its playback for this session only.
 Authenticate and handle host-key prompts normally. Once the remote login shell
 and PTY are accepted, Triterm checks for the remote user's PipeWire socket,
 `pw-cat`, `wpctl`, and a usable default sink. If available, it starts the Mac
@@ -20,26 +20,16 @@ The sink is fixed for the session; reconnect to select a changed default sink.
 
 Local FFmpeg must provide AVFoundation input and AudioToolbox output, and macOS
 must allow its microphone capture. Verify the device index with the preflight
-below before relying on automatic capture. Automatic capture has no separate
+below before relying on the bridge. The bridge has no separate
 device selector; use the manual recipe for other devices.
 
-The hook applies only to `ssh` with exactly one destination argument and all
-three terminal streams attached to a TTY. SSH options, remote commands, explicit
-`-e` launches, non-zsh shells, aliases/functions named `ssh`, and an external
-`ssh` other than `/usr/bin/ssh` use ordinary SSH. SSH configurations requesting a
-remote command, detached session, disabled stdin or noninteractive session also
-fall through. Missing FFmpeg or unsupported OpenSSH options leave SSH ordinary.
+The subcommand takes exactly one destination and requires all three terminal
+streams to be attached to a TTY for audio. SSH configuration requesting a
+remote command, a detached session, disabled stdin or a noninteractive session,
+missing FFmpeg, or an unsupported OpenSSH version falls back to ordinary SSH.
 After connection, unavailable PipeWire, unknown diagnostic formats, refused extra
 channels (for example `MaxSessions=1`), or an audio child failure leave the login
 shell working without audio. There is no automatic audio reconnect.
-
-Each window holds a private temporary `ZDOTDIR` bootstrap. It restores the
-original `ZDOTDIR` before sourcing the original `.zshenv` once; zsh then loads its
-ordinary global/user `.zprofile`, `.zshrc`, and `.zlogin`. A one-shot first-prompt
-hook installs the wrapper after login startup and macOS `path_helper`, only when
-no user override exists. The isolated tmux server inherits the bootstrap for its
-initial shell and later split panes. No global shell configuration is changed.
-Existing windows/panes need reopening to gain the hook.
 
 The foreground SSH keeps its normal login-shell request and original stdin,
 stdout and stderr terminal descriptors. It uses an owned private ControlPath and
@@ -55,15 +45,14 @@ are hidden. An unrecognized client format disables audio for that connection.
 Probe and audio clients use only that owned control socket; a failing
 `ProxyCommand` prevents them opening a fresh connection if multiplexing fails.
 Exit, disconnect or an audio failure stops the owned sidecars. SSH exit also
-closes the owned master and removes its FIFO/socket directory. Window closure
-removes its shell bootstrap. Normal SSH exit status is returned to zsh. Abrupt
+closes the owned master and removes its FIFO/socket directory. Normal SSH exit status is returned to the calling shell. Abrupt
 unrecoverable process termination can leave temporary files; ControlPersist
 bounds the idle master lifetime. No remote service or persistent host change is
 created.
 
-The automatic path has compile/static verification only. Real microphone
+The opt-in path has compile and automated-test verification only. Real microphone
 permissions, foreground job control, client FIFO behavior across ControlPersist,
-tmux startup, restricted `MaxSessions`, and a live remote audio pair remain
+restricted `MaxSessions`, and a live remote audio pair remain
 unverified end to end. The manual transport evidence below does not establish
 those integration behaviors.
 
@@ -268,4 +257,4 @@ contains `NSMicrophoneUsageDescription`, while the
 [Tri2b build workflow](../.github/workflows/tri2b-build.yml) packages a bare
 executable. The plist alone does not establish microphone permission for a bare
 launch or its FFmpeg child. Those packaging and permission paths still need
-real-hardware validation for automatic audio.
+real-hardware validation for the integrated audio bridge.
