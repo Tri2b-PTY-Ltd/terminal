@@ -8,7 +8,9 @@ use gl_generator::{Api, Fallbacks, GlobalGenerator, Profile, Registry};
 fn main() {
     let mut version = String::from(env!("CARGO_PKG_VERSION"));
     if let Some(commit_hash) = commit_hash() {
-        version = format!("{version} ({commit_hash})");
+        let short_hash = &commit_hash[..8];
+        version = format!("{version} ({short_hash})");
+        println!("cargo:rustc-env=TRITERM_BUILD_COMMIT={commit_hash}");
     }
     println!("cargo:rustc-env=VERSION={version}");
 
@@ -31,10 +33,11 @@ fn main() {
 
 fn commit_hash() -> Option<String> {
     Command::new("git")
-        .args(["rev-parse", "--short", "HEAD"])
+        .args(["rev-parse", "HEAD"])
         .output()
         .ok()
         .filter(|output| output.status.success())
         .and_then(|output| String::from_utf8(output.stdout).ok())
-        .map(|hash| hash.trim().into())
+        .map(|hash| hash.trim().to_owned())
+        .filter(|hash| hash.len() == 40 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
