@@ -443,7 +443,16 @@ impl ApplicationHandler<Event> for Processor {
                     {
                         window_context.remove()
                     },
-                    _ => return,
+                    Entry::Occupied(mut window_context) => {
+                        #[cfg(unix)]
+                        {
+                            window_context.get_mut().pty_exited = true;
+                        }
+                        #[cfg(not(unix))]
+                        let _ = &mut window_context;
+                        return;
+                    },
+                    Entry::Vacant(_) => return,
                 };
 
                 // Unschedule pending events.
@@ -692,6 +701,8 @@ pub struct ActionContext<'a, N, T> {
     pub config: &'a UiConfig,
     #[cfg(unix)]
     pub tmux: bool,
+    #[cfg(unix)]
+    pub pty_exited: bool,
     pub cursor_blink_timed_out: &'a mut bool,
     pub prev_bell_cmd: &'a mut Option<Instant>,
     #[cfg(target_os = "macos")]
@@ -1510,6 +1521,11 @@ impl<'a, N: Notify + 'a, T: EventListener> input::ActionContext<T> for ActionCon
     #[cfg(unix)]
     fn tmux(&self) -> bool {
         self.tmux
+    }
+
+    #[cfg(unix)]
+    fn pty_exited(&self) -> bool {
+        self.pty_exited
     }
 
     #[cfg(target_os = "macos")]

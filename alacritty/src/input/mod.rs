@@ -111,6 +111,10 @@ pub trait ActionContext<T: EventListener> {
     fn tmux(&self) -> bool {
         false
     }
+    #[cfg(unix)]
+    fn pty_exited(&self) -> bool {
+        false
+    }
     #[cfg(target_os = "macos")]
     fn event_loop(&self) -> &ActiveEventLoop;
     fn mouse_mode(&self) -> bool;
@@ -346,6 +350,21 @@ impl<T: EventListener> Execute<T> for Action {
             #[cfg(not(target_os = "macos"))]
             Action::Hide => ctx.window().set_visible(false),
             Action::Minimize => ctx.window().set_minimized(true),
+            Action::ClosePaneOrQuit => {
+                #[cfg(unix)]
+                if ctx.tmux() && !ctx.pty_exited() {
+                    match crate::tmux::close_focused_pane(ctx.window().id().into()) {
+                        Ok(last_pane) => {
+                            if last_pane {
+                                ctx.window().hold = false;
+                            }
+                        },
+                        Err(err) => log::warn!("Could not close focused tmux pane: {err}"),
+                    }
+                    return;
+                }
+                Action::Quit.execute(ctx);
+            },
             Action::Quit => {
                 ctx.window().hold = false;
                 ctx.terminal_mut().exit();

@@ -39,6 +39,18 @@ You can find an overview over the features available in Alacritty [here](./docs/
 
 ## Installation
 
+On macOS, run `triterm upgrade` from an installed Triterm.app. If the CLI is
+not on your PATH, run `/Applications/Triterm.app/Contents/MacOS/triterm upgrade`
+instead (adjust the path if installed elsewhere). The command uses GitHub CLI
+(`gh`; sign in with `gh auth login` if necessary). It prefers the latest stable
+release, or the latest published prerelease if there is no stable release. The
+release must be newer than the installed build in Git history; older and equal
+releases leave the app unchanged. The DMG checksum and app signature are
+verified before replacing the installed app.
+The installer does not quit Triterm or modify your settings. Quit and reopen
+when ready to use the new version. Older builds need a one-time manual install
+of a version that includes the command.
+
 Alacritty can be installed by using various package managers on Linux, BSD,
 macOS and Windows.
 
@@ -122,8 +134,8 @@ On macOS, these shortcuts are also available in `--tmux` windows:
 | `Cmd+Option+Arrow` | Resize the active pane in the arrow's direction. |
 | `Cmd+Enter` | Zoom the active pane; press again to restore the pane layout. |
 
-The tmux status row at the top of the window has a zoom icon at its right edge.
-Click `⤢` to zoom the active pane, then click `⤡` to restore the pane layout.
+Triterm hides the status bar in its own tmux sessions. Use `Cmd+Enter` to zoom or
+restore a pane. Your other tmux sessions are unaffected.
 This control is shared by the window and acts on the currently focused pane.
 
 Use `triterm msg create-window --tmux` to open a pane-enabled window in an
