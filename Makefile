@@ -8,10 +8,6 @@ MANPAGE-CONFIG = $(ASSETS_DIR)/man/alacritty.5.scd
 MANPAGE-CONFIG-BINDINGS = $(ASSETS_DIR)/man/alacritty-bindings.5.scd
 MANPAGE-ESCAPES = $(ASSETS_DIR)/man/alacritty-escapes.7.scd
 TERMINFO = $(ASSETS_DIR)/alacritty.info
-COMPLETIONS_DIR = $(ASSETS_DIR)/completions
-COMPLETIONS = $(COMPLETIONS_DIR)/_triterm \
-	$(COMPLETIONS_DIR)/triterm.bash \
-	$(COMPLETIONS_DIR)/triterm.fish
 
 APP_NAME = Triterm.app
 APP_TEMPLATE = $(ASSETS_DIR)/osx/Alacritty.app
@@ -57,7 +53,9 @@ $(APP_NAME)-%: $(TARGET)-%
 	@tic -xe alacritty,alacritty-direct -o $(APP_EXTRAS_DIR) $(TERMINFO)
 	@cp -fRp $(APP_TEMPLATE)/. $(APP_DIR)/$(APP_NAME)
 	@cp -fp $(APP_BINARY) $(APP_BINARY_DIR)
-	@cp -fp $(COMPLETIONS) $(APP_COMPLETIONS_DIR)
+	@"$(APP_BINARY_DIR)/$(TARGET)" completions zsh > "$(APP_COMPLETIONS_DIR)/_triterm"
+	@"$(APP_BINARY_DIR)/$(TARGET)" completions bash > "$(APP_COMPLETIONS_DIR)/triterm.bash"
+	@"$(APP_BINARY_DIR)/$(TARGET)" completions fish > "$(APP_COMPLETIONS_DIR)/triterm.fish"
 	@cp -fp $(PROMPT_NAVIGATION) $(APP_EXTRAS_DIR)
 	@touch -r "$(APP_BINARY)" "$(APP_DIR)/$(APP_NAME)"
 	@xattr -cr "$(APP_DIR)/$(APP_NAME)"
@@ -70,6 +68,7 @@ dmg-universal: $(DMG_NAME)-universal ## Create a universal Triterm.dmg
 $(DMG_NAME)-%: $(APP_NAME)-%
 	@echo "Packing disk image..."
 	@ln -sf /Applications $(DMG_DIR)/Applications
+	@cp -fp "extra/osx/Install Triterm Completions.command" "$(DMG_DIR)/Install Triterm Completions.command"
 	@hdiutil create $(DMG_DIR)/$(DMG_NAME) \
 		-volname "Triterm" \
 		-fs HFS+ \

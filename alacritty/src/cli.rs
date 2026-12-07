@@ -265,6 +265,22 @@ pub enum Subcommands {
     /// Install the latest published macOS release from GitHub.
     #[cfg(target_os = "macos")]
     Upgrade,
+    /// Print shell completions for the installed Triterm commands.
+    #[cfg(target_os = "macos")]
+    Completions { shell: clap_complete::Shell },
+}
+
+#[cfg(target_os = "macos")]
+pub fn write_completions(shell: clap_complete::Shell) {
+    use clap::CommandFactory;
+
+    // ssh-audio is dispatched before parsing so it can manage the foreground PTY.
+    let mut command = Options::command().subcommand(
+        clap::Command::new("ssh-audio")
+            .about("Start an opt-in SSH audio session")
+            .arg(clap::Arg::new("host").required(true)),
+    );
+    clap_complete::generate(shell, &mut command, "triterm", &mut std::io::stdout());
 }
 
 /// Send a message to the Triterm socket.

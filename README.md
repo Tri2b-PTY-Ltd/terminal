@@ -39,6 +39,17 @@ You can find an overview over the features available in Alacritty [here](./docs/
 
 ## Installation
 
+**macOS tab completion:** drag Triterm into Applications, then double-click
+**Install Triterm Completions.command** on the disk image. This opt-in step
+adds a marked block to your Zsh startup file. Open a new shell, type
+`triterm upgr`, then press Tab. The command must be on your PATH. The
+completion definitions follow the installed app when you upgrade it.
+
+For Bash, source `/Applications/Triterm.app/Contents/Resources/completions/triterm.bash`
+from your Bash startup file. For Fish, link the bundled `triterm.fish` into
+`~/.config/fish/completions/`. You can also print definitions with
+`triterm completions zsh`, `triterm completions bash`, or `triterm completions fish`.
+
 On macOS, run `triterm upgrade` from an installed Triterm.app. If the CLI is
 not on your PATH, run `/Applications/Triterm.app/Contents/MacOS/triterm upgrade`
 instead (adjust the path if installed elsewhere). The command uses GitHub CLI
