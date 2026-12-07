@@ -97,6 +97,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(Subcommands::Migrate(options)) => migrate::migrate(options),
         #[cfg(target_os = "macos")]
         Some(Subcommands::Upgrade) => upgrade::run()?,
+        #[cfg(target_os = "macos")]
+        Some(Subcommands::Completions { shell }) => cli::write_completions(shell),
         None => alacritty(options)?,
     }
 
