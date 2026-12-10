@@ -65,3 +65,42 @@ jobs:
           name: triterm-${{ matrix.target }}-${{ github.sha }}
           path: ${{ runner.os == 'Windows' && format('target/{0}/release/triterm.exe', matrix.target) || 'triterm.tar.gz' }}
           if-no-files-found: error
+
+  build-macos-installer:
+    name: Build universal macOS installer
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+
+      - name: Install build dependencies
+        run: brew install scdoc tmux
+
+      - name: Build universal installer
+        run: |
+          mkdir -p target/release
+          make dmg-universal
+
+      - name: Verify installer
+        run: |
+          lipo target/release/osx/Triterm.app/Contents/MacOS/triterm -verify_arch arm64 x86_64
+          plutil -lint target/release/osx/Triterm.app/Contents/Info.plist
+          cmp extra/zsh/triterm-prompt-navigation.zsh target/release/osx/Triterm.app/Contents/Resources/triterm-prompt-navigation.zsh
+          codesign --verify --deep --strict target/release/osx/Triterm.app
+          hdiutil verify target/release/osx/Triterm.dmg
+          bash scripts/test-macos-completions.sh
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: triterm-macos-universal-${{ github.sha }}
+          path: target/release/osx/Triterm.dmg
+          if-no-files-found: error
