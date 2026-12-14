@@ -340,6 +340,7 @@ impl DisplayUpdate {
 
 /// The display wraps a window, font rasterizer, and GPU renderer.
 pub struct Display {
+    pub menu: Option<crate::menu::Menu>,
     pub window: Window,
 
     pub size_info: SizeInfo,
@@ -515,6 +516,7 @@ impl Display {
         }
 
         Ok(Self {
+            menu: None,
             context: ManuallyDrop::new(context),
             visual_bell: VisualBell::from(&config.bell),
             renderer: ManuallyDrop::new(renderer),
@@ -1014,6 +1016,57 @@ impl Display {
         if has_highlighted_hint {
             let cursor_point = vi_cursor_point.or(Some(cursor_point));
             self.draw_hyperlink_preview(config, cursor_point, display_offset);
+        }
+
+        // Draw a compact modal above the terminal without changing its grid.
+        if let Some(menu) = &self.menu {
+            let columns = size_info.columns();
+            let lines = size_info.screen_lines();
+            let panel_columns = columns.min(80);
+            let padding = usize::from(panel_columns > 2);
+            let text_columns = panel_columns.saturating_sub(padding * 2);
+            let rows = menu.rows(lines.saturating_sub(2).clamp(1, 14));
+            let row_count = rows.len().min(lines);
+            let left = (columns - panel_columns) / 2;
+            let top = (lines - row_count) / 2;
+            let fg = config.colors.primary.foreground;
+            let bg = config.colors.primary.background;
+            let x = size_info.cell_width().mul_add(left as f32, size_info.padding_x());
+            let y = size_info.cell_height().mul_add(top as f32, size_info.padding_y());
+            let width = size_info.cell_width() * panel_columns as f32;
+            let height = size_info.cell_height() * row_count as f32;
+            self.renderer.draw_rects(
+                &size_info,
+                &metrics,
+                vec![RenderRect::new(x, y, width, height, bg, 1.)],
+            );
+            for (line, row) in rows.iter().enumerate().take(row_count) {
+                let selected = row.starts_with("> ");
+                let (fg, bg) = if selected { (bg, fg) } else { (fg, bg) };
+                if selected {
+                    self.renderer.draw_rects(
+                        &size_info,
+                        &metrics,
+                        vec![RenderRect::new(
+                            x,
+                            y + line as f32 * size_info.cell_height(),
+                            width,
+                            size_info.cell_height(),
+                            bg,
+                            1.,
+                        )],
+                    );
+                }
+                self.renderer.draw_string(
+                    Point::new(top + line, Column(left + padding)),
+                    fg,
+                    bg,
+                    crate::menu::text(row, text_columns),
+                    &size_info,
+                    &mut self.glyph_cache,
+                );
+            }
+            self.damage_tracker.frame().mark_fully_damaged();
         }
 
         // Notify winit that we're about to present.

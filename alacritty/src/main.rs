@@ -37,6 +37,7 @@ mod input;
 mod logging;
 #[cfg(target_os = "macos")]
 mod macos;
+mod menu;
 mod message_bar;
 mod migrate;
 #[cfg(windows)]

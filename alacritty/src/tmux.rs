@@ -91,6 +91,90 @@ fn close_pane(socket: &str, mut run: impl FnMut(&[&str]) -> io::Result<String>) 
     Ok(windows.get() == 1 && panes.get() == 1)
 }
 
+/// Run only against the private server belonging to a Triterm window.
+fn menu_run(window_id: u64, args: &[&str]) -> io::Result<String> {
+    #[cfg(target_os = "macos")]
+    let executable = executable()?;
+    #[cfg(not(target_os = "macos"))]
+    let executable = String::from("tmux");
+    let output =
+        Command::new(executable).args(["-L", &socket_name(window_id)]).args(args).output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr).into_owned()));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+pub fn menu_entries(window: winit::window::WindowId) -> io::Result<Vec<crate::menu::Entry>> {
+    let id = window.into();
+    let panes = menu_run(id, &["list-panes", "-a", "-F",
+        "#{pane_id}\t#{session_name}:#{window_index}.#{pane_index}\t#{pane_title}\t#{pane_current_path}\t#{pane_current_command}"])?;
+    let mut entries = Vec::new();
+    for line in panes.lines().take(128) {
+        let mut fields = line.splitn(2, '\t');
+        let pane = fields.next().unwrap_or_default();
+        if !valid_pane(pane) {
+            continue;
+        }
+        let metadata = fields.next().unwrap_or_default();
+        let capture = menu_run(id, &["capture-pane", "-p", "-t", pane, "-S", "-2000"])?;
+        entries.push(crate::menu::Entry {
+            label: format!("Pane: {}", metadata.replace('\t', " | ")),
+            context: capture,
+            target: crate::menu::Target::Pane(window, pane.into()),
+        });
+    }
+    Ok(entries)
+}
+
+fn valid_pane(pane: &str) -> bool {
+    pane.starts_with('%') && pane.len() > 1 && pane[1..].bytes().all(|byte| byte.is_ascii_digit())
+}
+
+pub fn menu_command(window_id: u64, pane: Option<&str>, command: &str) -> io::Result<()> {
+    let focused;
+    let pane = match pane {
+        Some(pane) => pane,
+        None => {
+            focused = menu_run(window_id, &["list-clients", "-F", "#{pane_id}"])?;
+            let mut clients = focused.lines();
+            let pane = clients.next().unwrap_or_default();
+            if clients.next().is_some() {
+                return Err(io::Error::other("Ambiguous attached tmux client"));
+            }
+            pane
+        },
+    };
+    if !valid_pane(pane) {
+        return Err(io::Error::other("No focused tmux pane"));
+    }
+    match command {
+        "focus" => {
+            // Resolve the session/window by immutable pane ID. A stale ID fails
+            // instead of falling back to a different pane or session.
+            let session =
+                menu_run(window_id, &["display-message", "-p", "-t", pane, "#{session_id}"])?;
+            menu_run(window_id, &["switch-client", "-t", session.trim()])?;
+            menu_run(window_id, &["select-window", "-t", pane])?;
+            menu_run(window_id, &["select-pane", "-t", pane])?;
+        },
+        "split-h" => {
+            menu_run(window_id, &["split-window", "-h", "-t", pane])?;
+        },
+        "split-v" => {
+            menu_run(window_id, &["split-window", "-v", "-t", pane])?;
+        },
+        "zoom" => {
+            menu_run(window_id, &["resize-pane", "-Z", "-t", pane])?;
+        },
+        "close" => {
+            menu_run(window_id, &["kill-pane", "-t", pane])?;
+        },
+        _ => return Err(io::Error::other("Unknown menu action")),
+    }
+    Ok(())
+}
+
 /// Launch Services may provide only the system PATH, without Homebrew.
 #[cfg(target_os = "macos")]
 fn executable() -> io::Result<String> {
@@ -222,6 +306,53 @@ fn supports_hover(version: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn menu_snapshots_and_actions_use_private_exact_panes() {
+        if Command::new("tmux").arg("-V").output().is_err() {
+            return;
+        }
+        let id = 919191u64;
+        let socket = socket_name(id);
+        struct Server(String);
+        impl Drop for Server {
+            fn drop(&mut self) {
+                let _ = Command::new("tmux").args(["-L", &self.0, "kill-server"]).output();
+            }
+        }
+        let _server = Server(socket.clone());
+        menu_run(id, &["-f", "/dev/null", "new-session", "-d", "-s", "menu-test", "printf menu-retained-work; sleep 60"])
+            .unwrap();
+        let pane = menu_run(id, &["list-panes", "-F", "#{pane_id}"]).unwrap();
+        let pane = pane.trim();
+        menu_run(id, &["select-pane", "-t", pane, "-T", "menu-unique-metadata"]).unwrap();
+        let entries = menu_entries(winit::window::WindowId::from(id)).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].context.contains("menu-retained-work"), "capture should include retained work");
+
+        assert!(entries[0].label.contains("menu-unique-metadata"));
+        assert!(
+            matches!(&entries[0].target, crate::menu::Target::Pane(_, target) if target == pane)
+        );
+        let mut client = Command::new("tmux").args(["-L", &socket, "-C", "attach-session", "-t", "menu-test"])
+            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while menu_run(id, &["list-clients", "-F", "#{pane_id}"]).unwrap().trim().is_empty() {
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        menu_command(id, Some(pane), "focus").unwrap();
+        menu_command(id, Some(pane), "split-h").unwrap();
+        assert_eq!(menu_entries(winit::window::WindowId::from(id)).unwrap().len(), 2);
+        menu_command(id, Some(pane), "zoom").unwrap();
+        menu_command(id, Some(pane), "close").unwrap();
+        assert!(menu_command(id, Some(pane), "split-v").is_err(), "stale pane must not redirect");
+        assert!(menu_command(id, Some("not-pane"), "close").is_err());
+        assert!(menu_command(id, Some("%1"), "unknown").is_err());
+        assert_eq!(menu_entries(winit::window::WindowId::from(id)).unwrap().len(), 1);
+        client.kill().unwrap();
+        client.wait().unwrap();
+    }
 
     #[test]
     fn status_is_disabled_before_creating_session() {

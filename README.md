@@ -71,6 +71,20 @@ Prebuilt binaries for macOS and Windows can also be downloaded from the
 For everyone else, the detailed instructions to install Alacritty can be found
 [here](INSTALL.md).
 
+### Triterm releases
+
+Publish each Triterm release with a fresh `triterm-vMAJOR.MINOR.PATCH` tag,
+for example `triterm-v0.18.0`. Components are nonnegative integers without
+leading zeros. The release workflow rejects suffixes such as `-dev.2`,
+prerelease identifiers, and build metadata before installing dependencies or
+building the universal macOS installer.
+
+The workflow creates a stable GitHub release for the exact triggering tag and
+attaches `Triterm.dmg`. A rerun for an existing release fails without replacing
+its assets; use a new version and tag for the next release. Existing prereleases
+and their tags remain unchanged. Cargo and app bundle versions are maintained
+separately from the release tag.
+
 ### Requirements
 
 - At least OpenGL ES 2.0
@@ -213,3 +227,22 @@ for split layouts.
 Alacritty is released under the [Apache License, Version 2.0].
 
 [Apache License, Version 2.0]: https://github.com/alacritty/alacritty/blob/master/LICENSE-APACHE
+
+
+### Action menu
+
+Press **Cmd+K** on macOS or **Ctrl+K** on other platforms to open the action
+menu. Type to filter actions and running sessions, use Up/Down (or Tab/Shift+Tab)
+to select, Enter to run, and Escape (or the shortcut again) to close. Clipboard
+paste and committed IME text work in the query.
+
+Session results search window titles and up to 2,000 lines of retained terminal
+text. Managed tmux windows also search pane titles, working directories, current
+commands and up to 2,000 lines of pane history, collected in the background.
+Selecting a result focuses its window and exact tmux pane. Closed sessions are
+not restored, and snapshots are kept only while the menu is open.
+
+Pane actions include paste plus split, zoom and close for managed tmux panes.
+Terminal actions include selection copy, terminal scrollback search/clear, a new
+window, fullscreen and font sizing. Cmd+K replaces the previous macOS clear-history shortcut;
+clear scrollback remains available in the menu.
