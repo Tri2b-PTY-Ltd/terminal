@@ -1,6 +1,37 @@
 //! Searchable, transient action menu. Snapshots never persist terminal contents.
+use std::collections::HashMap;
+
 use crate::config::Action;
+use crate::string::{ShortenDirection, StrShortener};
+use winit::event::{ElementState, Modifiers, MouseButton};
 use winit::window::WindowId;
+
+/// Keep ingress observations separate from the terminal's FIFO-dispatched state.
+#[derive(Default)]
+pub struct InputState {
+    pub modifiers: Modifiers,
+    pub terminal_modifiers: Modifiers,
+    mouse_owners: HashMap<MouseButton, bool>,
+}
+
+impl InputState {
+    pub fn set_menu_modifiers(&mut self, modifiers: Modifiers) {
+        self.modifiers = modifiers;
+    }
+
+    /// Whether this event belongs to the modal rather than the terminal.
+    pub fn capture_mouse(&mut self, open: bool, state: ElementState, button: MouseButton) -> bool {
+        match state {
+            ElementState::Pressed => *self.mouse_owners.entry(button).or_insert(open),
+            ElementState::Released => self.mouse_owners.remove(&button).unwrap_or(open),
+        }
+    }
+}
+
+/// Renderer cells, including a spacer after each wide glyph.
+pub fn text(row: &str, columns: usize) -> StrShortener<'_> {
+    StrShortener::new(row, columns, ShortenDirection::Right, None)
+}
 
 #[derive(Clone, Copy, Debug)]
 pub enum MenuAction {
@@ -166,6 +197,89 @@ impl Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use winit::keyboard::ModifiersState;
+
+    #[test]
+    fn ingress_modifier_release_preserves_queued_command_key() {
+        let command = Modifiers::from(ModifiersState::SUPER);
+        let mut input = InputState::default();
+        // The previous batch ended with Command held. This batch receives C,
+        // then Command release, before the terminal consumes the C event.
+        input.set_menu_modifiers(command);
+        input.terminal_modifiers = command;
+        let queued = [None, Some(Modifiers::default())];
+        input.set_menu_modifiers(Modifiers::default());
+        assert!(input.modifiers.state().is_empty());
+        for event in queued {
+            match event {
+                Some(modifiers) => input.terminal_modifiers = modifiers,
+                None => assert!(input.terminal_modifiers.state().super_key()),
+            }
+        }
+        assert!(input.terminal_modifiers.state().is_empty());
+    }
+
+    #[test]
+    fn ingress_modifier_press_opens_menu_before_fifo_dispatch() {
+        let mut input = InputState::default();
+        let command = Modifiers::from(ModifiersState::SUPER);
+        input.set_menu_modifiers(command);
+        // A subsequent shortcut in the same batch sees Command immediately,
+        // while earlier terminal events still see their original modifiers.
+        assert!(input.modifiers.state().super_key());
+        assert!(input.terminal_modifiers.state().is_empty());
+        input.terminal_modifiers = command;
+        assert!(input.terminal_modifiers.state().super_key());
+    }
+
+    #[test]
+    fn terminal_press_release_survives_menu_toggle_in_one_batch() {
+        let mut input = InputState::default();
+        let mut queued = Vec::new();
+        for (open, state) in [(false, ElementState::Pressed), (true, ElementState::Released)] {
+            if !input.capture_mouse(open, state, MouseButton::Left) {
+                queued.push(state);
+            }
+        }
+        // Close the menu, then drain the batch before a cursor move. Both
+        // events reach terminal processing so no held button remains.
+        assert_eq!(queued, [ElementState::Pressed, ElementState::Released]);
+        let mut button = ElementState::Released;
+        for state in queued {
+            button = state;
+        }
+        assert_eq!(button, ElementState::Released);
+    }
+
+    #[test]
+    fn menu_press_release_stays_captured_after_close() {
+        let mut input = InputState::default();
+        assert!(input.capture_mouse(true, ElementState::Pressed, MouseButton::Left));
+        assert!(input.capture_mouse(false, ElementState::Released, MouseButton::Left));
+        assert!(!input.capture_mouse(false, ElementState::Pressed, MouseButton::Left));
+        assert!(!input.capture_mouse(false, ElementState::Released, MouseButton::Left));
+    }
+
+    #[test]
+    fn simultaneous_buttons_keep_independent_owners() {
+        let mut input = InputState::default();
+        assert!(!input.capture_mouse(false, ElementState::Pressed, MouseButton::Left));
+        assert!(input.capture_mouse(true, ElementState::Pressed, MouseButton::Right));
+        assert!(input.capture_mouse(true, ElementState::Pressed, MouseButton::Other(4)));
+        assert!(!input.capture_mouse(true, ElementState::Released, MouseButton::Left));
+        assert!(input.capture_mouse(false, ElementState::Released, MouseButton::Right));
+        assert!(input.capture_mouse(false, ElementState::Released, MouseButton::Other(4)));
+    }
+
+    #[test]
+    fn menu_text_reserves_wide_spacers_and_clips_by_cells() {
+        assert_eq!(text("中abc", 5).collect::<Vec<_>>(), ['中', ' ', 'a', 'b', 'c']);
+        assert_eq!(text("中abc", 5).nth(2), Some('a'));
+        assert_eq!(text("中abc", 1).collect::<String>(), "");
+        assert_eq!(text("中abc", 2).collect::<String>(), "中 ");
+        assert_eq!(text("中abc", 0).collect::<String>(), "");
+    }
+
     #[test]
     fn query_matches_retained_work_and_resets_navigation() {
         let id = WindowId::from(1);

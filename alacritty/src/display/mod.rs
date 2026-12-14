@@ -1057,19 +1057,11 @@ impl Display {
                         )],
                     );
                 }
-                let mut width = 0;
-                let text: String = row
-                    .chars()
-                    .take_while(|ch| {
-                        width += unicode_width::UnicodeWidthChar::width(*ch).unwrap_or(0);
-                        width <= text_columns
-                    })
-                    .collect();
                 self.renderer.draw_string(
                     Point::new(top + line, Column(left + padding)),
                     fg,
                     bg,
-                    text.chars(),
+                    crate::menu::text(row, text_columns),
                     &size_info,
                     &mut self.glyph_cache,
                 );

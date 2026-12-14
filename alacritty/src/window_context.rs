@@ -53,7 +53,7 @@ pub struct WindowContext {
     terminal: Arc<FairMutex<Term<EventProxy>>>,
     cursor_blink_timed_out: bool,
     prev_bell_cmd: Option<Instant>,
-    modifiers: Modifiers,
+    menu_input: crate::menu::InputState,
     inline_search_state: InlineSearchState,
     search_state: SearchState,
     notifier: Notifier,
@@ -270,7 +270,7 @@ impl WindowContext {
             window_config: Default::default(),
             search_state: Default::default(),
             event_queue: Default::default(),
-            modifiers: Default::default(),
+            menu_input: Default::default(),
             occluded: Default::default(),
             mouse: Default::default(),
             touch: Default::default(),
@@ -453,7 +453,7 @@ impl WindowContext {
             message_buffer: &mut self.message_buffer,
             inline_search_state: &mut self.inline_search_state,
             search_state: &mut self.search_state,
-            modifiers: &mut self.modifiers,
+            modifiers: &mut self.menu_input.terminal_modifiers,
             notifier: &mut self.notifier,
             display: &mut self.display,
             mouse: &mut self.mouse,
@@ -502,7 +502,7 @@ impl WindowContext {
                 &terminal,
                 &self.config,
                 &self.mouse,
-                self.modifiers.state(),
+                self.menu_input.terminal_modifiers.state(),
             );
             self.mouse.hint_highlight_dirty = false;
         }
@@ -520,7 +520,16 @@ impl WindowContext {
 
     /// Keep modal shortcut modifiers current before batched event dispatch.
     pub fn set_menu_modifiers(&mut self, modifiers: Modifiers) {
-        self.modifiers = modifiers;
+        self.menu_input.set_menu_modifiers(modifiers);
+    }
+
+    /// Route releases to the owner of their press, independent of modal transitions.
+    pub fn menu_mouse_input(
+        &mut self,
+        state: winit::event::ElementState,
+        button: winit::event::MouseButton,
+    ) -> bool {
+        self.menu_input.capture_mouse(self.display.menu.is_some(), state, button)
     }
 
     /// Share terminal data for background menu snapshots.
@@ -529,7 +538,7 @@ impl WindowContext {
         let managed = self.tmux && !self.pty_exited;
         #[cfg(not(unix))]
         let managed = false;
-        (Arc::clone(&self.terminal), managed, self.modifiers)
+        (Arc::clone(&self.terminal), managed, self.menu_input.modifiers)
     }
 
     /// ID of this terminal context.

@@ -281,6 +281,11 @@ impl Processor {
             self.windows.get_mut(&id).unwrap().set_menu_modifiers(*modifiers);
             return false;
         }
+        // Record ownership at ingress, before the queued terminal press is processed.
+        // Terminal-owned releases must pass through even while the menu is open.
+        if let WindowEvent::MouseInput { state, button, .. } = event {
+            return self.windows.get_mut(&id).unwrap().menu_mouse_input(*state, *button);
+        }
         let window = &self.windows[&id];
         let mods = window.menu_source().2.state();
         let open = window.display.menu.is_some();
@@ -368,7 +373,6 @@ impl Processor {
                 true
             },
             WindowEvent::Ime(_)
-            | WindowEvent::MouseInput { .. }
             | WindowEvent::MouseWheel { .. }
             | WindowEvent::CursorMoved { .. } => true,
             _ => false,
