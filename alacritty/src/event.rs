@@ -57,13 +57,15 @@ use crate::display::color::Rgb;
 use crate::display::hint::HintMatch;
 use crate::display::window::{ImeInhibitor, Window};
 use crate::display::{Display, Preedit, SizeInfo};
-use crate::input::{self, ActionContext as _, FONT_SIZE_STEP};
+use crate::input::{self, ActionContext as _, Execute, FONT_SIZE_STEP};
 use crate::logging::{LOG_TARGET_CONFIG, LOG_TARGET_WINIT};
+use crate::menu::{Entry as MenuEntry, Menu, Target as MenuTarget};
 use crate::message_bar::{Message, MessageBuffer};
 #[cfg(unix)]
 use crate::polling::ipc::{self, SocketReply};
 use crate::scheduler::{Scheduler, TimerId, Topic};
 use crate::window_context::WindowContext;
+use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 /// Duration after the last user input until an unlimited search is performed.
 pub const TYPING_SEARCH_DELAY: Duration = Duration::from_millis(500);
@@ -87,6 +89,8 @@ const BELL_CMD_COOLDOWN: Duration = Duration::from_millis(100);
 pub struct Processor {
     pub config_monitor: Option<ConfigMonitor>,
 
+    menu_generation: u64,
+    menu_keys: HashSet<(WindowId, winit::keyboard::PhysicalKey)>,
     clipboard: Clipboard,
     scheduler: Scheduler,
     initial_window_options: Option<WindowOptions>,
@@ -140,6 +144,8 @@ impl Processor {
             scheduler,
             gl_config: None,
             config: Rc::new(config),
+            menu_generation: 0,
+            menu_keys: HashSet::new(),
             clipboard,
             windows: Default::default(),
             #[cfg(unix)]
@@ -209,6 +215,212 @@ impl Processor {
         }
     }
 
+    fn menu_redraw(&mut self, id: WindowId) {
+        if let Some(window) = self.windows.get_mut(&id) {
+            window.dirty = true;
+            window.display.damage_tracker.frame().mark_fully_damaged();
+            window.display.window.request_redraw();
+        }
+    }
+
+    fn open_menu(&mut self, id: WindowId) {
+        self.menu_generation += 1;
+        let generation = self.menu_generation;
+        let sources: Vec<_> = self
+            .windows
+            .iter()
+            .map(|(id, window)| {
+                let (terminal, managed, _) = window.menu_source();
+                (*id, window.display.window.title().to_owned(), terminal, managed)
+            })
+            .collect();
+        let managed = self.windows[&id].menu_source().1;
+        self.windows.get_mut(&id).unwrap().display.menu = Some(Menu::new(generation, id, managed));
+        self.menu_redraw(id);
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let mut entries = Vec::new();
+            for (window, title, terminal, managed) in sources {
+                // Copy at most 2,000 retained lines under the lock. Subprocesses run
+                // only after releasing it; the UI never waits for snapshot collection.
+                let context = {
+                    let terminal = terminal.lock();
+                    let start = terminal.topmost_line().max(terminal.bottommost_line() - 2000);
+                    terminal.bounds_to_string(
+                        Point::new(start, Column(0)),
+                        Point::new(terminal.bottommost_line(), terminal.last_column()),
+                    )
+                };
+                entries.push(MenuEntry {
+                    label: format!("Session: {title}"),
+                    context,
+                    target: MenuTarget::Window(window),
+                });
+                #[cfg(unix)]
+                if managed {
+                    match crate::tmux::menu_entries(window) {
+                        Ok(mut panes) => entries.append(&mut panes),
+                        Err(err) => log::warn!("Menu tmux snapshot failed: {err}"),
+                    }
+                }
+                #[cfg(not(unix))]
+                let _ = managed;
+            }
+            let _ = proxy.send_event(Event::new(EventType::MenuSnapshot(generation, entries), id));
+        });
+    }
+
+    /// Capture modal input before it reaches terminal key/mouse protocols.
+    fn menu_event(&mut self, id: WindowId, event: &WindowEvent) -> bool {
+        if !self.windows.contains_key(&id) {
+            return false;
+        }
+        // ModifiersChanged is otherwise batched; the shortcut must see the
+        // latest modifier event even before AboutToWait drains that queue.
+        if let WindowEvent::ModifiersChanged(modifiers) = event {
+            self.windows.get_mut(&id).unwrap().set_menu_modifiers(*modifiers);
+            return false;
+        }
+        let window = &self.windows[&id];
+        let mods = window.menu_source().2.state();
+        let open = window.display.menu.is_some();
+        if let WindowEvent::KeyboardInput { event: key, .. } = event {
+            #[cfg(target_os = "macos")]
+            let shortcut_mod = ModifiersState::SUPER;
+            #[cfg(not(target_os = "macos"))]
+            let shortcut_mod = ModifiersState::CONTROL;
+            if key.state == ElementState::Pressed
+                && mods == shortcut_mod
+                && matches!(&key.logical_key, Key::Character(ch) if ch.eq_ignore_ascii_case("k"))
+            {
+                if !key.repeat {
+                    if open {
+                        self.windows.get_mut(&id).unwrap().display.menu = None;
+                        self.menu_redraw(id);
+                    } else {
+                        self.open_menu(id);
+                    }
+                }
+                return true;
+            }
+            if !open {
+                return false;
+            }
+            if key.state == ElementState::Released {
+                return true;
+            }
+            if self.windows[&id].display.menu.as_ref().unwrap().composing {
+                return true;
+            }
+            let paste = mods.intersects(ModifiersState::CONTROL | ModifiersState::SUPER)
+                && matches!(&key.logical_key, Key::Character(ch) if ch.eq_ignore_ascii_case("v"));
+            let pasted = paste.then(|| self.clipboard.load(ClipboardType::Clipboard));
+            let menu = self.windows.get_mut(&id).unwrap().display.menu.as_mut().unwrap();
+            let mut target = None;
+            let mut close = false;
+            match &key.logical_key {
+                Key::Named(NamedKey::Escape) => close = true,
+                Key::Named(NamedKey::Enter) => {
+                    target = menu.matches().get(menu.selected).map(|entry| entry.target.clone());
+                    close = target.is_some();
+                },
+                Key::Named(NamedKey::ArrowDown | NamedKey::Tab) => {
+                    menu.move_selection(!mods.shift_key())
+                },
+                Key::Named(NamedKey::ArrowUp) => menu.move_selection(false),
+                Key::Named(NamedKey::Backspace) => {
+                    menu.query.pop();
+                    menu.selected = 0;
+                },
+                _ if paste => menu.input(pasted.as_deref().unwrap_or_default()),
+                _ if !mods.intersects(
+                    ModifiersState::CONTROL | ModifiersState::SUPER | ModifiersState::ALT,
+                ) =>
+                {
+                    if let Some(text) = &key.text {
+                        menu.input(text);
+                    }
+                },
+                _ => (),
+            }
+            if close {
+                self.windows.get_mut(&id).unwrap().display.menu = None;
+            }
+            self.menu_redraw(id);
+            if let Some(target) = target {
+                self.run_menu_target(id, target);
+            }
+            return true;
+        }
+        if !open {
+            return false;
+        }
+        match event {
+            WindowEvent::Ime(Ime::Preedit(text, _)) => {
+                self.windows.get_mut(&id).unwrap().display.menu.as_mut().unwrap().composing =
+                    !text.is_empty();
+                true
+            },
+            WindowEvent::Ime(Ime::Commit(text)) => {
+                self.windows.get_mut(&id).unwrap().display.menu.as_mut().unwrap().composing = false;
+                self.windows.get_mut(&id).unwrap().display.menu.as_mut().unwrap().input(text);
+                self.menu_redraw(id);
+                true
+            },
+            WindowEvent::Ime(_)
+            | WindowEvent::MouseInput { .. }
+            | WindowEvent::MouseWheel { .. }
+            | WindowEvent::CursorMoved { .. } => true,
+            _ => false,
+        }
+    }
+
+    fn run_menu_target(&mut self, owner: WindowId, target: MenuTarget) {
+        match target {
+            MenuTarget::Action(action) => {
+                let _ = self.proxy.send_event(Event::new(EventType::MenuAction(action), owner));
+            },
+            MenuTarget::Window(id) => {
+                if let Some(window) = self.windows.get(&id) {
+                    window.display.window.focus_window();
+                }
+            },
+            #[cfg(unix)]
+            MenuTarget::Pane(id, pane) => {
+                if let Some(window) = self.windows.get(&id) {
+                    window.display.window.focus_window();
+                    self.tmux_menu_command(owner, id, Some(pane), "focus");
+                }
+            },
+            #[cfg(unix)]
+            MenuTarget::PaneAction(id, command) => {
+                if self.windows.get(&id).is_some_and(|window| window.menu_source().1) {
+                    self.tmux_menu_command(owner, id, None, command);
+                }
+            },
+        }
+    }
+
+    #[cfg(unix)]
+    fn tmux_menu_command(
+        &self,
+        owner: WindowId,
+        id: WindowId,
+        pane: Option<String>,
+        command: &'static str,
+    ) {
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            if let Err(err) = crate::tmux::menu_command(id.into(), pane.as_deref(), command) {
+                let message = Message::new(
+                    format!("Menu action failed: {err}"),
+                    crate::message_bar::MessageType::Error,
+                );
+                let _ = proxy.send_event(Event::new(EventType::Message(message), owner));
+            }
+        });
+    }
+
     /// Check if an event is irrelevant and can be skipped.
     fn skip_window_event(event: &WindowEvent) -> bool {
         matches!(
@@ -274,6 +486,22 @@ impl ApplicationHandler<Event> for Processor {
             return;
         }
 
+        if let WindowEvent::KeyboardInput { event: key, .. } = &event {
+            if key.state == ElementState::Released
+                && self.menu_keys.remove(&(window_id, key.physical_key))
+            {
+                return;
+            }
+        }
+        if self.menu_event(window_id, &event) {
+            if let WindowEvent::KeyboardInput { event: key, .. } = &event {
+                if key.state == ElementState::Pressed {
+                    self.menu_keys.insert((window_id, key.physical_key));
+                }
+            }
+            return;
+        }
+
         let window_context = match self.windows.get_mut(&window_id) {
             Some(window_context) => window_context,
             None => return,
@@ -302,6 +530,17 @@ impl ApplicationHandler<Event> for Processor {
 
         // Handle events which don't mandate the WindowId.
         match (event.payload, event.window_id.as_ref()) {
+            (EventType::MenuSnapshot(generation, entries), Some(id)) => {
+                if let Some(window) = self.windows.get_mut(id) {
+                    if let Some(menu) =
+                        window.display.menu.as_mut().filter(|menu| menu.generation == generation)
+                    {
+                        menu.entries.extend(entries);
+                        menu.loading = false;
+                        self.menu_redraw(*id);
+                    }
+                }
+            },
             // Process IPC config update.
             #[cfg(unix)]
             (EventType::IpcConfig(ipc_config), window_id) => {
@@ -582,6 +821,8 @@ pub enum EventType {
     BlinkCursor,
     BlinkCursorTimeout,
     SearchNext,
+    MenuSnapshot(u64, Vec<MenuEntry>),
+    MenuAction(crate::menu::MenuAction),
     #[cfg(unix)]
     Shutdown,
     Frame,
@@ -1884,6 +2125,7 @@ impl input::Processor<EventProxy, ActionContext<'_, Notifier, EventProxy>> {
     pub fn handle_event(&mut self, event: WinitEvent<Event>) {
         match event {
             WinitEvent::UserEvent(Event { payload, .. }) => match payload {
+                EventType::MenuAction(action) => action.action().execute(&mut self.ctx),
                 EventType::SearchNext => self.ctx.goto_match(None),
                 EventType::Scroll(scroll) => self.ctx.scroll(scroll),
                 EventType::BlinkCursor => {
@@ -1973,7 +2215,8 @@ impl input::Processor<EventProxy, ActionContext<'_, Notifier, EventProxy>> {
                 },
                 #[cfg(unix)]
                 EventType::IpcConfig(_) | EventType::IpcGetConfig(..) | EventType::Shutdown => (),
-                EventType::Message(_)
+                EventType::MenuSnapshot(..)
+                | EventType::Message(_)
                 | EventType::ConfigReload(_)
                 | EventType::CreateWindow(_)
                 | EventType::Frame => (),

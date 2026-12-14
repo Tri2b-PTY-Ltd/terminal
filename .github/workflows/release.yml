@@ -19,12 +19,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Validate stable release tag
+        id: release
+        run: |
+          version="$(bash scripts/validate-release-tag.sh "$GITHUB_REF_NAME")"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Install build dependencies
         run: |
           brew install scdoc tmux
           rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - name: Build universal installer
-        run: make dmg-universal
+        run: |
+          mkdir -p target/release
+          make dmg-universal
       - name: Verify installer
         run: |
           lipo target/release/osx/Triterm.app/Contents/MacOS/triterm -verify_arch arm64 x86_64
@@ -35,14 +42,10 @@ jobs:
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#triterm-v}"
-          prerelease=()
-          if [[ "$version" == *-* ]]; then
-            prerelease+=(--prerelease)
-          fi
           gh release create "$GITHUB_REF_NAME" target/release/osx/Triterm.dmg \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Triterm $version" \
-            --notes "Triterm $version. Universal macOS installer (Apple Silicon and Intel). The app is ad-hoc signed; macOS may require opening it through Privacy & Security." \
-            "${prerelease[@]}"
+            --title "Triterm $RELEASE_VERSION" \
+            --notes "Triterm $RELEASE_VERSION. Universal macOS installer (Apple Silicon and Intel). The app is ad-hoc signed; macOS may require opening it through Privacy & Security." \
+            --verify-tag

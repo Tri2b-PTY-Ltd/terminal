@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Notable changes to the `alacritty_terminal` crate are documented in its
 [CHANGELOG](./alacritty_terminal/CHANGELOG.md).
 
-## 0.18.0-dev
+## 0.18.0
 
 ### Packaging
 
@@ -16,6 +16,8 @@ Notable changes to the `alacritty_terminal` crate are documented in its
 - Added the `Open Alacritty here` entry to the right-click context menu for folders on Windows
 
 ### Added
+
+- `Cmd+K` opens a searchable command menu with pane and tmux session actions.
 
 - `--tmux` on Unix opens an isolated tmux session with splits and focus-follows-mouse.
 

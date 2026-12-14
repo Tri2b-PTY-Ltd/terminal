@@ -33,8 +33,8 @@ use alacritty_terminal::tty;
 use crate::cli::{ParsedOptions, WindowOptions};
 use crate::clipboard::Clipboard;
 use crate::config::UiConfig;
-use crate::display::Display;
 use crate::display::window::Window;
+use crate::display::Display;
 use crate::event::{
     ActionContext, Event, EventProxy, InlineSearchState, Mouse, SearchState, TouchPurpose,
 };
@@ -516,6 +516,20 @@ impl WindowContext {
         {
             self.display.window.request_redraw();
         }
+    }
+
+    /// Keep modal shortcut modifiers current before batched event dispatch.
+    pub fn set_menu_modifiers(&mut self, modifiers: Modifiers) {
+        self.modifiers = modifiers;
+    }
+
+    /// Share terminal data for background menu snapshots.
+    pub fn menu_source(&self) -> (Arc<FairMutex<Term<EventProxy>>>, bool, Modifiers) {
+        #[cfg(unix)]
+        let managed = self.tmux && !self.pty_exited;
+        #[cfg(not(unix))]
+        let managed = false;
+        (Arc::clone(&self.terminal), managed, self.modifiers)
     }
 
     /// ID of this terminal context.

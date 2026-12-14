@@ -32,28 +32,28 @@ use alacritty_terminal::index::{Column, Direction, Line, Point};
 use alacritty_terminal::selection::Selection;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::term::{
-    self, LineDamageBounds, MIN_COLUMNS, MIN_SCREEN_LINES, Term, TermDamage, TermMode,
+    self, LineDamageBounds, Term, TermDamage, TermMode, MIN_COLUMNS, MIN_SCREEN_LINES,
 };
 use alacritty_terminal::vte::ansi::{CursorShape, NamedColor};
 
-use crate::config::UiConfig;
 use crate::config::debug::RendererPreference;
 use crate::config::font::Font;
 use crate::config::window::Dimensions;
 #[cfg(not(windows))]
 use crate::config::window::StartupMode;
+use crate::config::UiConfig;
 use crate::display::bell::VisualBell;
 use crate::display::color::{List, Rgb};
 use crate::display::content::{RenderableContent, RenderableCursor};
 use crate::display::cursor::IntoRects;
-use crate::display::damage::{DamageTracker, damage_y_to_viewport_y};
+use crate::display::damage::{damage_y_to_viewport_y, DamageTracker};
 use crate::display::hint::{HintMatch, HintState};
 use crate::display::meter::Meter;
 use crate::display::window::Window;
 use crate::event::{Event, EventType, Mouse, SearchState};
 use crate::message_bar::{MessageBuffer, MessageType};
 use crate::renderer::rects::{RenderLine, RenderLines, RenderRect};
-use crate::renderer::{self, GlyphCache, Renderer, platform};
+use crate::renderer::{self, platform, GlyphCache, Renderer};
 use crate::scheduler::{Scheduler, TimerId, Topic};
 use crate::string::{ShortenDirection, StrShortener};
 
@@ -340,6 +340,7 @@ impl DisplayUpdate {
 
 /// The display wraps a window, font rasterizer, and GPU renderer.
 pub struct Display {
+    pub menu: Option<crate::menu::Menu>,
     pub window: Window,
 
     pub size_info: SizeInfo,
@@ -515,6 +516,7 @@ impl Display {
         }
 
         Ok(Self {
+            menu: None,
             context: ManuallyDrop::new(context),
             visual_bell: VisualBell::from(&config.bell),
             renderer: ManuallyDrop::new(renderer),
@@ -1014,6 +1016,65 @@ impl Display {
         if has_highlighted_hint {
             let cursor_point = vi_cursor_point.or(Some(cursor_point));
             self.draw_hyperlink_preview(config, cursor_point, display_offset);
+        }
+
+        // Draw a compact modal above the terminal without changing its grid.
+        if let Some(menu) = &self.menu {
+            let columns = size_info.columns();
+            let lines = size_info.screen_lines();
+            let panel_columns = columns.min(80);
+            let padding = usize::from(panel_columns > 2);
+            let text_columns = panel_columns.saturating_sub(padding * 2);
+            let rows = menu.rows(lines.saturating_sub(2).clamp(1, 14));
+            let row_count = rows.len().min(lines);
+            let left = (columns - panel_columns) / 2;
+            let top = (lines - row_count) / 2;
+            let fg = config.colors.primary.foreground;
+            let bg = config.colors.primary.background;
+            let x = size_info.cell_width().mul_add(left as f32, size_info.padding_x());
+            let y = size_info.cell_height().mul_add(top as f32, size_info.padding_y());
+            let width = size_info.cell_width() * panel_columns as f32;
+            let height = size_info.cell_height() * row_count as f32;
+            self.renderer.draw_rects(
+                &size_info,
+                &metrics,
+                vec![RenderRect::new(x, y, width, height, bg, 1.)],
+            );
+            for (line, row) in rows.iter().enumerate().take(row_count) {
+                let selected = row.starts_with("> ");
+                let (fg, bg) = if selected { (bg, fg) } else { (fg, bg) };
+                if selected {
+                    self.renderer.draw_rects(
+                        &size_info,
+                        &metrics,
+                        vec![RenderRect::new(
+                            x,
+                            y + line as f32 * size_info.cell_height(),
+                            width,
+                            size_info.cell_height(),
+                            bg,
+                            1.,
+                        )],
+                    );
+                }
+                let mut width = 0;
+                let text: String = row
+                    .chars()
+                    .take_while(|ch| {
+                        width += unicode_width::UnicodeWidthChar::width(*ch).unwrap_or(0);
+                        width <= text_columns
+                    })
+                    .collect();
+                self.renderer.draw_string(
+                    Point::new(top + line, Column(left + padding)),
+                    fg,
+                    bg,
+                    text.chars(),
+                    &size_info,
+                    &mut self.glyph_cache,
+                );
+            }
+            self.damage_tracker.frame().mark_fully_damaged();
         }
 
         // Notify winit that we're about to present.
