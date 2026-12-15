@@ -253,3 +253,17 @@ windows. The choice is saved in `~/.config/triterm/theme` (or under
 built-in themes replace configured terminal colours while selected. Text size
 changes also persist across launches; the reset-font-size shortcut restores the
 configured size.
+
+Applications that subscribe to colour-scheme changes (mode 2031), including
+tmux 3.8 in Triterm's managed panes, are notified when switching between light
+and dark. Older tmux versions may not support these notifications.
+This refreshes tmux's cached default colours for subsequent OSC 10/11 queries.
+Application-specified RGB colours remain unchanged. Some applications cache
+colours for their entire session: Codex CLI 0.177.4, for example, does not reload
+its palette live inside tmux. Once Codex is idle, exit normally and run
+`codex resume <SESSION_ID>` after changing Triterm's theme so it can query the
+new colours. Finish or cancel pending approvals and commands first; resuming
+a conversation does not guarantee restoration of an in-flight operation.
+A redraw alone does not refresh its palette. While an approval is pending,
+keep Triterm's theme matched to the palette Codex started with (for example,
+**Theme: Light** for a pale panel) until it is safe to resume.

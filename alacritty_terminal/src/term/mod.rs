@@ -77,6 +77,7 @@ bitflags! {
         const REPORT_ALTERNATE_KEYS   = 1 << 20;
         const REPORT_ALL_KEYS_AS_ESC  = 1 << 21;
         const REPORT_ASSOCIATED_TEXT  = 1 << 22;
+        const REPORT_COLOR_SCHEME     = 1 << 23;
         const MOUSE_MODE              = Self::MOUSE_REPORT_CLICK.bits() | Self::MOUSE_MOTION.bits() | Self::MOUSE_DRAG.bits();
         const KITTY_KEYBOARD_PROTOCOL = Self::DISAMBIGUATE_ESC_CODES.bits()
                                       | Self::REPORT_EVENT_TYPES.bits()
@@ -708,6 +709,23 @@ impl<T> Term<T> {
     #[inline]
     pub fn mode(&self) -> &TermMode {
         &self.mode
+    }
+
+    /// Notify applications subscribed to mode 2031 of a changed colour scheme.
+    ///
+    /// Applications such as tmux use this to refresh their cached OSC 10/11 colours.
+    pub fn update_color_scheme(&self, old_background: Rgb, new_background: Rgb)
+    where
+        T: EventListener,
+    {
+        // An application-set OSC 11 background takes precedence over the config.
+        let background = self.colors[NamedColor::Background];
+        let was_dark = background.unwrap_or(old_background).luminance() < 0.5;
+        let is_dark = background.unwrap_or(new_background).luminance() < 0.5;
+        if was_dark != is_dark && self.mode.contains(TermMode::REPORT_COLOR_SCHEME) {
+            let scheme = if is_dark { 1 } else { 2 };
+            self.event_proxy.send_event(Event::PtyWrite(format!("\x1b[?997;{scheme}n")));
+        }
     }
 
     /// Swap primary and alternate screen buffer.
@@ -1934,6 +1952,10 @@ impl<T: EventListener> Handler for Term<T> {
     fn set_private_mode(&mut self, mode: PrivateMode) {
         let mode = match mode {
             PrivateMode::Named(mode) => mode,
+            PrivateMode::Unknown(2031) => {
+                self.mode.insert(TermMode::REPORT_COLOR_SCHEME);
+                return;
+            },
             PrivateMode::Unknown(mode) => {
                 debug!("Ignoring unknown mode {mode} in set_private_mode");
                 return;
@@ -1997,6 +2019,10 @@ impl<T: EventListener> Handler for Term<T> {
     fn unset_private_mode(&mut self, mode: PrivateMode) {
         let mode = match mode {
             PrivateMode::Named(mode) => mode,
+            PrivateMode::Unknown(2031) => {
+                self.mode.remove(TermMode::REPORT_COLOR_SCHEME);
+                return;
+            },
             PrivateMode::Unknown(mode) => {
                 debug!("Ignoring unknown mode {mode} in unset_private_mode");
                 return;
@@ -2083,6 +2109,9 @@ impl<T: EventListener> Handler for Term<T> {
                 },
                 NamedPrivateMode::SyncUpdate => ModeState::Reset,
                 NamedPrivateMode::ColumnMode => ModeState::NotSupported,
+            },
+            PrivateMode::Unknown(2031) => {
+                self.mode.contains(TermMode::REPORT_COLOR_SCHEME).into()
             },
             PrivateMode::Unknown(_) => ModeState::NotSupported,
         };
@@ -2517,6 +2546,90 @@ mod tests {
     use crate::term::cell::{Cell, Flags};
     use crate::term::test::TermSize;
     use crate::vte::ansi::{self, CharsetIndex, Handler, StandardCharset};
+
+    #[derive(Clone, Default)]
+    struct RecordingListener(std::rc::Rc<std::cell::RefCell<Vec<Event>>>);
+
+    impl EventListener for RecordingListener {
+        fn send_event(&self, event: Event) {
+            self.0.borrow_mut().push(event);
+        }
+    }
+
+    impl RecordingListener {
+        fn pty_writes(&self) -> Vec<String> {
+            self.0
+                .borrow_mut()
+                .drain(..)
+                .filter_map(|event| match event {
+                    Event::PtyWrite(text) => Some(text),
+                    _ => None,
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn color_scheme_notifications_require_subscription() {
+        let listener = RecordingListener::default();
+        let mut term = Term::new(Config::default(), &TermSize::new(8, 2), listener.clone());
+        let mut parser = ansi::Processor::<ansi::StdSyncHandler>::new();
+
+        let dark = Rgb { r: 24, g: 24, b: 24 };
+        let light = Rgb { r: 250, g: 250, b: 250 };
+        // Never inject unsolicited input into a shell.
+        term.update_color_scheme(light, dark);
+        term.update_color_scheme(dark, light);
+        assert!(listener.pty_writes().is_empty());
+
+        // Exercise the real parser, including the currently unknown private mode.
+        parser.advance(&mut term, b"\x1b[?2031h\x1b[?2031$p");
+        assert_eq!(listener.pty_writes(), ["\x1b[?2031;1$y"]);
+        term.update_color_scheme(light, dark);
+        term.update_color_scheme(dark, light);
+        assert_eq!(listener.pty_writes(), ["\x1b[?997;1n", "\x1b[?997;2n"]);
+
+        term.update_color_scheme(dark, dark);
+        term.update_color_scheme(light, light);
+        assert!(listener.pty_writes().is_empty());
+
+        parser.advance(&mut term, b"\x1b[?2031l\x1b[?2031$p");
+        assert_eq!(listener.pty_writes(), ["\x1b[?2031;2$y"]);
+        term.update_color_scheme(light, dark);
+        assert!(listener.pty_writes().is_empty());
+
+        parser.advance(&mut term, b"\x1b[?2031h\x1bc");
+        listener.pty_writes();
+        term.update_color_scheme(dark, light);
+        assert!(listener.pty_writes().is_empty());
+    }
+
+    #[test]
+    fn color_scheme_notification_preserves_application_rgb_and_osc_overrides() {
+        let listener = RecordingListener::default();
+        let mut term = Term::new(Config::default(), &TermSize::new(8, 2), listener.clone());
+        let mut parser = ansi::Processor::<ansi::StdSyncHandler>::new();
+        parser.advance(
+            &mut term,
+            b"\x1b[?2031h\x1b]11;rgb:12/34/56\x07\x1b[48;2;245;245;245mX\x1b[38;2;36;36;36mY",
+        );
+        let cells = [term.grid()[Line(0)][Column(0)].clone(), term.grid()[Line(0)][Column(1)].clone()];
+        let dark = Rgb { r: 24, g: 24, b: 24 };
+        let light = Rgb { r: 250, g: 250, b: 250 };
+        for (old, new) in [(light, dark), (dark, light)] {
+            term.update_color_scheme(old, new);
+            assert_eq!(term.grid()[Line(0)][Column(0)], cells[0]);
+            assert_eq!(term.grid()[Line(0)][Column(1)], cells[1]);
+            assert_eq!(term.colors()[NamedColor::Background], Some(Rgb { r: 18, g: 52, b: 86 }));
+        }
+        // Config changes cannot change the scheme while OSC 11 overrides its background.
+        assert!(listener.pty_writes().is_empty());
+        assert_eq!(cells[0].fg, Color::Named(NamedColor::Foreground));
+        assert_eq!(cells[0].bg, Color::Spec(Rgb { r: 245, g: 245, b: 245 }));
+        assert_eq!(cells[1].fg, Color::Spec(Rgb { r: 36, g: 36, b: 36 }));
+        parser.advance(&mut term, b"\x1b]111\x07");
+        assert_eq!(term.colors()[NamedColor::Background], None);
+    }
 
     #[test]
     fn scroll_display_page_up() {

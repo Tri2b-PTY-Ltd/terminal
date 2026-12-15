@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Notable changes to the `alacritty_terminal` crate are documented in its
 [CHANGELOG](./alacritty_terminal/CHANGELOG.md).
 
+## 0.19.1
+
+### Fixed
+
+- Notify subscribed terminal applications when the light or dark theme changes, including tmux default colours
+- Preserve explicit application colours while synchronizing terminal theme defaults
+
 ## 0.18.0
 
 ### Packaging
