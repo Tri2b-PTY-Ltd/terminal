@@ -246,3 +246,10 @@ Pane actions include paste plus split, zoom and close for managed tmux panes.
 Terminal actions include selection copy, terminal scrollback search/clear, a new
 window, fullscreen and font sizing. Cmd+K replaces the previous macOS clear-history shortcut;
 clear scrollback remains available in the menu.
+
+Search for **Theme: Light** or **Theme: Dark** to change the colours in all
+windows. The choice is saved in `~/.config/triterm/theme` (or under
+`$XDG_CONFIG_HOME/triterm/theme`) and restored when Triterm starts. These
+built-in themes replace configured terminal colours while selected. Text size
+changes also persist across launches; the reset-font-size shortcut restores the
+configured size.

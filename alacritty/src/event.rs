@@ -109,10 +109,13 @@ pub struct Processor {
 impl Processor {
     /// Create a new event processor.
     pub fn new(
-        config: UiConfig,
+        mut config: UiConfig,
         cli_options: CliOptions,
         event_loop: &EventLoop<Event>,
     ) -> Processor {
+        if let Some(theme) = crate::menu::Theme::load() {
+            theme.apply(&mut config);
+        }
         let proxy = event_loop.create_proxy();
         let scheduler = Scheduler::new(proxy.clone());
         let initial_window_options = Some(cli_options.window_options.clone());
@@ -384,6 +387,23 @@ impl Processor {
             MenuTarget::Action(action) => {
                 let _ = self.proxy.send_event(Event::new(EventType::MenuAction(action), owner));
             },
+            MenuTarget::Theme(theme) => {
+                if let Err(err) = theme.save() {
+                    let message = Message::new(
+                        format!("Could not save theme: {err}"),
+                        crate::message_bar::MessageType::Error,
+                    );
+                    let _ = self.proxy.send_event(Event::new(EventType::Message(message), owner));
+                    return;
+                }
+                let mut config = (*self.config).clone();
+                theme.apply(&mut config);
+                self.config = Rc::new(config);
+                for window in self.windows.values_mut() {
+                    window.update_config(self.config.clone());
+                    window.display.window.request_redraw();
+                }
+            },
             MenuTarget::Window(id) => {
                 if let Some(window) = self.windows.get(&id) {
                     window.display.window.focus_window();
@@ -606,7 +626,10 @@ impl ApplicationHandler<Event> for Processor {
                 }
 
                 // Load config and update each terminal.
-                if let Ok(config) = config::reload(&path, &mut self.cli_options) {
+                if let Ok(mut config) = config::reload(&path, &mut self.cli_options) {
+                    if let Some(theme) = crate::menu::Theme::load() {
+                        theme.apply(&mut config);
+                    }
                     self.config = Rc::new(config);
 
                     // Restart config monitor if imports changed.
@@ -1200,11 +1223,18 @@ impl<'a, N: Notify + 'a, T: EventListener> input::ActionContext<T> for ActionCon
         // Round to pick integral px steps, since fonts look better on them.
         let new_size = self.display.font_size.as_px().round() + delta;
         self.display.font_size = FontSize::from_px(new_size);
+        let logical_size = self.display.font_size.as_px() / self.display.window.scale_factor as f32;
+        if let Err(err) = crate::menu::save_font_size(Some(logical_size)) {
+            warn!("Could not save font size: {err}");
+        }
         let font = self.config.font.clone().with_size(self.display.font_size);
         self.display.pending_update.set_font(font);
     }
 
     fn reset_font_size(&mut self) {
+        if let Err(err) = crate::menu::save_font_size(None) {
+            warn!("Could not reset saved font size: {err}");
+        }
         let scale_factor = self.display.window.scale_factor as f32;
         self.display.font_size = self.config.font.size().scale(scale_factor);
         self.display
