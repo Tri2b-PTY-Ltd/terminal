@@ -60,9 +60,92 @@ impl MenuAction {
     }
 }
 
+/// Remember the user-selected text size in logical pixels across launches.
+pub fn saved_font_size() -> Option<f32> {
+    let path = Theme::path()?.with_file_name("font-size");
+    let size: f32 = std::fs::read_to_string(path).ok()?.trim().parse().ok()?;
+    (size.is_finite() && (2.0..=200.0).contains(&size)).then_some(size)
+}
+
+pub fn save_font_size(size: Option<f32>) -> std::io::Result<()> {
+    let path = Theme::path().ok_or_else(|| std::io::Error::other("No configuration directory"))?
+        .with_file_name("font-size");
+    if let Some(size) = size {
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        std::fs::write(path, format!("{size}\n"))
+    } else {
+        match std::fs::remove_file(path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            result => result,
+        }
+    }
+}
+
+/// Built-in terminal colour schemes selected from the action menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    Light,
+    Dark,
+}
+
+impl Theme {
+    fn path() -> Option<std::path::PathBuf> {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|p| !p.is_empty())
+            .map(std::path::PathBuf::from)
+            .or_else(|| home::home_dir().map(|p| p.join(".config")))?;
+        Some(base.join("triterm").join("theme"))
+    }
+
+    pub fn load() -> Option<Self> {
+        match std::fs::read_to_string(Self::path()?).ok()?.trim() {
+            "light" => Some(Self::Light),
+            "dark" => Some(Self::Dark),
+            _ => None,
+        }
+    }
+
+    pub fn save(self) -> std::io::Result<()> {
+        let path = Self::path().ok_or_else(|| std::io::Error::other("No configuration directory"))?;
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        std::fs::write(path, match self {
+            Self::Light => "light\n",
+            Self::Dark => "dark\n",
+        })
+    }
+
+    pub fn apply(self, config: &mut crate::config::UiConfig) {
+        use crate::display::color::Rgb;
+        config.colors = crate::config::color::Colors::default();
+        if self == Self::Light {
+            let colors = &mut config.colors;
+            colors.primary.background = Rgb::new(0xfa, 0xfa, 0xfa);
+            colors.primary.foreground = Rgb::new(0x24, 0x24, 0x24);
+            colors.normal.white = Rgb::new(0x40, 0x40, 0x40);
+            colors.normal.red = Rgb::new(0xa3, 0x15, 0x15);
+            colors.normal.green = Rgb::new(0x26, 0x6d, 0x2c);
+            colors.normal.yellow = Rgb::new(0x80, 0x60, 0x00);
+            colors.normal.blue = Rgb::new(0x00, 0x50, 0xa4);
+            colors.normal.magenta = Rgb::new(0x83, 0x35, 0x91);
+            colors.normal.cyan = Rgb::new(0x00, 0x68, 0x70);
+            colors.bright = crate::config::color::BrightColors {
+                black: Rgb::new(0x65, 0x65, 0x65),
+                red: colors.normal.red,
+                green: colors.normal.green,
+                yellow: colors.normal.yellow,
+                blue: colors.normal.blue,
+                magenta: colors.normal.magenta,
+                cyan: colors.normal.cyan,
+                white: Rgb::new(0x30, 0x30, 0x30),
+            };
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Target {
     Action(MenuAction),
+    Theme(Theme),
     Window(WindowId),
     #[cfg(unix)]
     Pane(WindowId, String),
@@ -104,6 +187,13 @@ impl Menu {
                 label: label.into(),
                 context: String::new(),
                 target: Target::Action(action),
+            });
+        }
+        for (label, theme) in [("Theme: Light", Theme::Light), ("Theme: Dark", Theme::Dark)] {
+            entries.push(Entry {
+                label: label.into(),
+                context: String::new(),
+                target: Target::Theme(theme),
             });
         }
         #[cfg(unix)]
@@ -198,6 +288,21 @@ impl Menu {
 mod tests {
     use super::*;
     use winit::keyboard::ModifiersState;
+
+    #[test]
+    fn theme_choices_are_searchable_and_apply_contrasting_colors() {
+        let mut menu = Menu::new(1, WindowId::dummy(), false);
+        menu.input("theme light");
+        assert!(matches!(menu.matches()[0].target, Target::Theme(Theme::Light)));
+        let mut config = crate::config::UiConfig::default();
+        Theme::Light.apply(&mut config);
+        assert_eq!(
+            config.colors.primary.background,
+            crate::display::color::Rgb::new(0xfa, 0xfa, 0xfa)
+        );
+        Theme::Dark.apply(&mut config);
+        assert_eq!(config.colors, crate::config::color::Colors::default());
+    }
 
     #[test]
     fn ingress_modifier_release_preserves_queued_command_key() {
