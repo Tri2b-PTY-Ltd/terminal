@@ -171,16 +171,11 @@ impl WindowContext {
 
     /// Create a new terminal window context.
     fn new(
-        mut display: Display,
+        display: Display,
         config: Rc<UiConfig>,
         options: WindowOptions,
         proxy: EventLoopProxy<Event>,
     ) -> Result<Self, Box<dyn Error>> {
-        if let Some(size) = crate::menu::saved_font_size() {
-            display.font_size =
-                crossfont::Size::from_px(size).scale(display.window.scale_factor as f32);
-            display.pending_update.set_font(config.font.clone().with_size(display.font_size));
-        }
         let mut pty_config = config.pty_config();
         options.terminal_options.override_pty_config(&mut pty_config);
 
