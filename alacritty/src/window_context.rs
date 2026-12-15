@@ -286,7 +286,14 @@ impl WindowContext {
         self.config = self.window_config.override_config_rc(self.config.clone());
 
         self.display.update_config(&self.config);
-        self.terminal.lock().set_options(self.config.term_options());
+        {
+            let mut terminal = self.terminal.lock();
+            terminal.set_options(self.config.term_options());
+            terminal.update_color_scheme(
+                old_config.colors.primary.background.0,
+                self.config.colors.primary.background.0,
+            );
+        }
 
         // Reload cursor if its thickness has changed.
         if (old_config.cursor.thickness() - self.config.cursor.thickness()).abs() > f32::EPSILON {

@@ -287,6 +287,7 @@ impl Menu {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alacritty_terminal::vte::ansi::NamedColor;
     use winit::keyboard::ModifiersState;
 
     #[test]
@@ -300,8 +301,18 @@ mod tests {
             config.colors.primary.background,
             crate::display::color::Rgb::new(0xfa, 0xfa, 0xfa)
         );
+        assert!(config.colors.primary.background.luminance() >= 0.5);
+        assert!(config.colors.primary.foreground.contrast(*config.colors.primary.background) > 7.);
+        let palette = crate::display::color::List::from(&config.colors);
+        assert_eq!(palette[NamedColor::Foreground], config.colors.primary.foreground);
+        assert_eq!(palette[NamedColor::Background], config.colors.primary.background);
         Theme::Dark.apply(&mut config);
         assert_eq!(config.colors, crate::config::color::Colors::default());
+        assert!(config.colors.primary.background.luminance() < 0.5);
+        assert!(config.colors.primary.foreground.contrast(*config.colors.primary.background) > 7.);
+        let palette = crate::display::color::List::from(&config.colors);
+        assert_eq!(palette[NamedColor::Foreground], config.colors.primary.foreground);
+        assert_eq!(palette[NamedColor::Background], config.colors.primary.background);
     }
 
     #[test]

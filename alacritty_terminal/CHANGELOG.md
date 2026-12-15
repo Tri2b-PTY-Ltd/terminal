@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 
 - Web Assembly build support (without the PTY modules)
+- DEC private mode 2031 subscriptions and OSC 997 notifications for terminal theme changes
 
 ### Fixed
 
