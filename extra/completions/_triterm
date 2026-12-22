@@ -133,6 +133,146 @@ esac
     ;;
 esac
 ;;
+(panes)
+_arguments "${_arguments_options[@]}" : \
+'--tmux-socket=[Private tmux socket of the Triterm window (defaults to \$TRITERM_TMUX_SOCKET)]:TMUX_SOCKET:_default' \
+'-h[Print help]' \
+'--help[Print help]' \
+":: :_triterm__panes_commands" \
+"*::: :->panes" \
+&& ret=0
+
+    case $state in
+    (panes)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:triterm-panes-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+'-h[Print help]' \
+'--help[Print help]' \
+&& ret=0
+;;
+(split)
+_arguments "${_arguments_options[@]}" : \
+'-t+[Pane to split (defaults to \$TMUX_PANE)]:TARGET:_default' \
+'--target=[Pane to split (defaults to \$TMUX_PANE)]:TARGET:_default' \
+'--cwd=[Working directory of the new pane]:CWD:_default' \
+'--name=[Title for the new pane]:NAME:_default' \
+'--tag=[Free-form tag, e.g. a pctl task id]:TAG:_default' \
+'--down[Stack the new pane below instead of placing it to the right]' \
+'-h[Print help]' \
+'--help[Print help]' \
+'*::command -- Command to run (defaults to the login shell):_default' \
+&& ret=0
+;;
+(focus)
+_arguments "${_arguments_options[@]}" : \
+'-t+[]:TARGET:_default' \
+'--target=[]:TARGET:_default' \
+'-h[Print help]' \
+'--help[Print help]' \
+&& ret=0
+;;
+(close)
+_arguments "${_arguments_options[@]}" : \
+'-t+[]:TARGET:_default' \
+'--target=[]:TARGET:_default' \
+'-h[Print help]' \
+'--help[Print help]' \
+&& ret=0
+;;
+(capture)
+_arguments "${_arguments_options[@]}" : \
+'-t+[]:TARGET:_default' \
+'--target=[]:TARGET:_default' \
+'-l+[Number of lines of history to include]:LINES:_default' \
+'--lines=[Number of lines of history to include]:LINES:_default' \
+'-h[Print help]' \
+'--help[Print help]' \
+&& ret=0
+;;
+(name)
+_arguments "${_arguments_options[@]}" : \
+'-t+[]:TARGET:_default' \
+'--target=[]:TARGET:_default' \
+'-h[Print help]' \
+'--help[Print help]' \
+':name:_default' \
+&& ret=0
+;;
+(tag)
+_arguments "${_arguments_options[@]}" : \
+'-t+[]:TARGET:_default' \
+'--target=[]:TARGET:_default' \
+'-h[Print help]' \
+'--help[Print help]' \
+':tag:_default' \
+&& ret=0
+;;
+(notify)
+_arguments "${_arguments_options[@]}" : \
+'-h[Print help]' \
+'--help[Print help]' \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+":: :_triterm__panes__help_commands" \
+"*::: :->help" \
+&& ret=0
+
+    case $state in
+    (help)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:triterm-panes-help-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(split)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(focus)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(close)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(capture)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(name)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(tag)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(notify)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(help)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
+        esac
+    ;;
+esac
+;;
 (migrate)
 _arguments "${_arguments_options[@]}" : \
 '-c+[Path to the configuration file]:CONFIG_FILE:_files' \
@@ -188,6 +328,54 @@ _arguments "${_arguments_options[@]}" : \
     ;;
 esac
 ;;
+(panes)
+_arguments "${_arguments_options[@]}" : \
+":: :_triterm__help__panes_commands" \
+"*::: :->panes" \
+&& ret=0
+
+    case $state in
+    (panes)
+        words=($line[1] "${words[@]}")
+        (( CURRENT += 1 ))
+        curcontext="${curcontext%:*:*}:triterm-help-panes-command-$line[1]:"
+        case $line[1] in
+            (list)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(split)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(focus)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(close)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(capture)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(name)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(tag)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+(notify)
+_arguments "${_arguments_options[@]}" : \
+&& ret=0
+;;
+        esac
+    ;;
+esac
+;;
 (migrate)
 _arguments "${_arguments_options[@]}" : \
 && ret=0
@@ -209,6 +397,7 @@ esac
 _triterm_commands() {
     local commands; commands=(
 'msg:Send a message to the Triterm socket' \
+'panes:Control the panes of a \`--tmux\` window\: list, split, focus, close, capture, name, tag' \
 'migrate:Migrate the configuration file' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -218,6 +407,7 @@ _triterm_commands() {
 _triterm__help_commands() {
     local commands; commands=(
 'msg:Send a message to the Triterm socket' \
+'panes:Control the panes of a \`--tmux\` window\: list, split, focus, close, capture, name, tag' \
 'migrate:Migrate the configuration file' \
 'help:Print this message or the help of the given subcommand(s)' \
     )
@@ -256,6 +446,60 @@ _triterm__help__msg__create-window_commands() {
 _triterm__help__msg__get-config_commands() {
     local commands; commands=()
     _describe -t commands 'triterm help msg get-config commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes_commands] )) ||
+_triterm__help__panes_commands() {
+    local commands; commands=(
+'list:List every pane of the window as JSON' \
+'split:Open a new pane next to a pane and print its id as JSON' \
+'focus:Focus a pane' \
+'close:Close a pane' \
+'capture:Print the last lines of a pane'\''s scrollback' \
+'name:Name a pane (shown in the Cmd+K menu)' \
+'tag:Tag a pane with free-form text such as a task id; an empty tag clears it' \
+'notify:Raise a desktop notification for a pane that rang the bell (used by the tmux hook)' \
+    )
+    _describe -t commands 'triterm help panes commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes__capture_commands] )) ||
+_triterm__help__panes__capture_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm help panes capture commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes__close_commands] )) ||
+_triterm__help__panes__close_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm help panes close commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes__focus_commands] )) ||
+_triterm__help__panes__focus_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm help panes focus commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes__list_commands] )) ||
+_triterm__help__panes__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm help panes list commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes__name_commands] )) ||
+_triterm__help__panes__name_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm help panes name commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes__notify_commands] )) ||
+_triterm__help__panes__notify_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm help panes notify commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes__split_commands] )) ||
+_triterm__help__panes__split_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm help panes split commands' commands "$@"
+}
+(( $+functions[_triterm__help__panes__tag_commands] )) ||
+_triterm__help__panes__tag_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm help panes tag commands' commands "$@"
 }
 (( $+functions[_triterm__migrate_commands] )) ||
 _triterm__migrate_commands() {
@@ -316,6 +560,121 @@ _triterm__msg__help__get-config_commands() {
 _triterm__msg__help__help_commands() {
     local commands; commands=()
     _describe -t commands 'triterm msg help help commands' commands "$@"
+}
+(( $+functions[_triterm__panes_commands] )) ||
+_triterm__panes_commands() {
+    local commands; commands=(
+'list:List every pane of the window as JSON' \
+'split:Open a new pane next to a pane and print its id as JSON' \
+'focus:Focus a pane' \
+'close:Close a pane' \
+'capture:Print the last lines of a pane'\''s scrollback' \
+'name:Name a pane (shown in the Cmd+K menu)' \
+'tag:Tag a pane with free-form text such as a task id; an empty tag clears it' \
+'notify:Raise a desktop notification for a pane that rang the bell (used by the tmux hook)' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'triterm panes commands' commands "$@"
+}
+(( $+functions[_triterm__panes__capture_commands] )) ||
+_triterm__panes__capture_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes capture commands' commands "$@"
+}
+(( $+functions[_triterm__panes__close_commands] )) ||
+_triterm__panes__close_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes close commands' commands "$@"
+}
+(( $+functions[_triterm__panes__focus_commands] )) ||
+_triterm__panes__focus_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes focus commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help_commands] )) ||
+_triterm__panes__help_commands() {
+    local commands; commands=(
+'list:List every pane of the window as JSON' \
+'split:Open a new pane next to a pane and print its id as JSON' \
+'focus:Focus a pane' \
+'close:Close a pane' \
+'capture:Print the last lines of a pane'\''s scrollback' \
+'name:Name a pane (shown in the Cmd+K menu)' \
+'tag:Tag a pane with free-form text such as a task id; an empty tag clears it' \
+'notify:Raise a desktop notification for a pane that rang the bell (used by the tmux hook)' \
+'help:Print this message or the help of the given subcommand(s)' \
+    )
+    _describe -t commands 'triterm panes help commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__capture_commands] )) ||
+_triterm__panes__help__capture_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help capture commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__close_commands] )) ||
+_triterm__panes__help__close_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help close commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__focus_commands] )) ||
+_triterm__panes__help__focus_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help focus commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__help_commands] )) ||
+_triterm__panes__help__help_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help help commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__list_commands] )) ||
+_triterm__panes__help__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help list commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__name_commands] )) ||
+_triterm__panes__help__name_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help name commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__notify_commands] )) ||
+_triterm__panes__help__notify_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help notify commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__split_commands] )) ||
+_triterm__panes__help__split_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help split commands' commands "$@"
+}
+(( $+functions[_triterm__panes__help__tag_commands] )) ||
+_triterm__panes__help__tag_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes help tag commands' commands "$@"
+}
+(( $+functions[_triterm__panes__list_commands] )) ||
+_triterm__panes__list_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes list commands' commands "$@"
+}
+(( $+functions[_triterm__panes__name_commands] )) ||
+_triterm__panes__name_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes name commands' commands "$@"
+}
+(( $+functions[_triterm__panes__notify_commands] )) ||
+_triterm__panes__notify_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes notify commands' commands "$@"
+}
+(( $+functions[_triterm__panes__split_commands] )) ||
+_triterm__panes__split_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes split commands' commands "$@"
+}
+(( $+functions[_triterm__panes__tag_commands] )) ||
+_triterm__panes__tag_commands() {
+    local commands; commands=()
+    _describe -t commands 'triterm panes tag commands' commands "$@"
 }
 
 if [ "$funcstack[1]" = "_triterm" ]; then

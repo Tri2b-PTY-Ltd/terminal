@@ -151,6 +151,8 @@ pub enum Target {
     Pane(WindowId, String),
     #[cfg(unix)]
     PaneAction(WindowId, &'static str),
+    /// Informational row; selecting it does nothing.
+    Note,
 }
 
 #[derive(Clone, Debug)]
@@ -203,6 +205,8 @@ impl Menu {
                 ("Pane: Split vertically", "split-v"),
                 ("Pane: Toggle zoom", "zoom"),
                 ("Pane: Close focused pane", "close"),
+                ("Pane: Jump to previous shell prompt", "prev-prompt"),
+                ("Pane: Jump to next shell prompt", "next-prompt"),
             ] {
                 entries.push(Entry {
                     label: label.into(),
@@ -222,16 +226,32 @@ impl Menu {
         }
     }
 
+    /// Entries matching every query word. Panes needing attention come first, then
+    /// entries whose label matches before entries matching only retained content.
     pub fn matches(&self) -> Vec<&Entry> {
         let query = self.query.to_lowercase();
         let words: Vec<_> = query.split_whitespace().collect();
-        self.entries
+        let mut matches: Vec<(u8, &Entry)> = self
+            .entries
             .iter()
-            .filter(|entry| {
-                let text = format!("{} {}", entry.label, entry.context).to_lowercase();
-                words.iter().all(|word| text.contains(word))
+            .filter_map(|entry| {
+                let label = entry.label.to_lowercase();
+                let text = format!("{label} {}", entry.context.to_lowercase());
+                if !words.iter().all(|word| text.contains(word)) {
+                    return None;
+                }
+                let rank = if entry.label.starts_with("Pane [attention]") {
+                    0
+                } else if words.iter().all(|word| label.contains(word)) {
+                    1
+                } else {
+                    2
+                };
+                Some((rank, entry))
             })
-            .collect()
+            .collect();
+        matches.sort_by_key(|(rank, _)| *rank);
+        matches.into_iter().map(|(_, entry)| entry).collect()
     }
 
     pub fn input(&mut self, text: &str) {
@@ -406,6 +426,30 @@ mod tests {
         menu.move_selection(false);
         assert_eq!(menu.selected, 0);
     }
+    #[test]
+    fn attention_panes_rank_first_then_label_before_content() {
+        let id = WindowId::from(1);
+        let mut menu = Menu::new(1, id, false);
+        menu.entries.clear();
+        for (label, context) in [
+            ("Pane: s:0.0 | shell", "build agent finished"),
+            ("Pane: s:0.1 | agent", ""),
+            ("Pane [attention]: s:0.2 | other", "waiting on agent"),
+        ] {
+            menu.entries.push(Entry {
+                label: label.into(),
+                context: context.into(),
+                target: Target::Window(id),
+            });
+        }
+        menu.input("agent");
+        let labels: Vec<_> = menu.matches().iter().map(|entry| entry.label.as_str()).collect();
+        assert_eq!(
+            labels,
+            ["Pane [attention]: s:0.2 | other", "Pane: s:0.1 | agent", "Pane: s:0.0 | shell"]
+        );
+    }
+
     #[test]
     fn navigation_wraps_and_scope_is_explicit() {
         let id = WindowId::from(1);

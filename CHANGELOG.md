@@ -8,6 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Notable changes to the `alacritty_terminal` crate are documented in its
 [CHANGELOG](./alacritty_terminal/CHANGELOG.md).
 
+## 1.0.0
+
+### Added
+
+- `triterm panes` controls the panes of a `--tmux` window from inside a pane: `list` (JSON), `split`
+  (with `--cwd`, `--name`, `--tag` and a command), `focus`, `close`, `capture`, `name` and `tag`
+- `--tmux` panes export `TRITERM_WINDOW_ID` and `TRITERM_TMUX_SOCKET`, alongside tmux's `TMUX_PANE`
+- `triterm msg create-window` prints the new window's id as JSON
+- Panes that ring the bell are flagged `[attention]` and listed first in the `Cmd+K` menu; while
+  Triterm is unfocused the bell raises a desktop notification (`osascript` on macOS, `notify-send`
+  elsewhere)
+- `Cmd+K` actions to jump to the previous and next shell prompt (tmux 3.4+, OSC 133)
+- `TRITERM_MENU_PANES` and `TRITERM_MENU_LINES` set how many panes and scrollback lines `Cmd+K`
+  searches (defaults 128 and 2000); panes beyond the limit are reported instead of dropped silently
+
+### Changed
+
+- `Cmd+K` captures pane text concurrently and lists panes whose title or path match before panes
+  that only match scrollback content
+- `--tmux` now works with tmux 3.2 and newer; focus-follows-mouse and clipboard-query blocking
+  still require tmux 3.7
+
 ## 0.18.0
 
 ### Packaging

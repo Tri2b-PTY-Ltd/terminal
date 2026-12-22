@@ -261,6 +261,9 @@ impl WindowIdentity {
 pub enum Subcommands {
     #[cfg(unix)]
     Msg(MessageOptions),
+    /// Control the panes of a `--tmux` window: list, split, focus, close, capture, name, tag.
+    #[cfg(unix)]
+    Panes(crate::panes::PanesOptions),
     Migrate(MigrateOptions),
     /// Install the latest published macOS release from GitHub.
     #[cfg(target_os = "macos")]
