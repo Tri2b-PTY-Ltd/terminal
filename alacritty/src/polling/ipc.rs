@@ -70,7 +70,7 @@ impl IpcListener {
         // Handle IPC events.
         match message {
             SocketMessage::CreateWindow(options) => {
-                let event = Event::new(EventType::CreateWindow(options), None);
+                let event = Event::new(EventType::IpcCreateWindow(options, Arc::new(stream)), None);
                 let _ = self.event_proxy.send_event(event);
             },
             SocketMessage::Config(ipc_config) => {
@@ -127,6 +127,10 @@ fn handle_reply(stream: &UnixStream, message: &SocketMessage) -> IoResult<()> {
         // Write requested config to STDOUT.
         (SocketMessage::GetConfig(..), SocketReply::GetConfig(config)) => {
             println!("{config}");
+            Ok(())
+        },
+        (SocketMessage::CreateWindow(..), SocketReply::CreateWindow(id)) => {
+            println!("{}", serde_json::json!({ "window_id": id }));
             Ok(())
         },
         // Ignore requests without reply.
@@ -235,4 +239,6 @@ pub fn socket_prefix() -> String {
 #[derive(Serialize, Deserialize, Debug)]
 pub enum SocketReply {
     GetConfig(String),
+    /// Id of the window created by `create-window` (the child's `TRITERM_WINDOW_ID`).
+    CreateWindow(u64),
 }

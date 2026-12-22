@@ -22,23 +22,34 @@ pub fn shell(
         io::Error::new(err.kind(), format!("Could not run tmux (required by --tmux): {err}"))
     })?;
     let version = String::from_utf8_lossy(&output.stdout);
-    if !output.status.success() || !supports_hover(&version) {
+    // tmux 3.2 added `new-session -e`, which exports the window's addressing variables;
+    // focus-follows-mouse needs 3.7 and is simply left off on older versions.
+    if !output.status.success() || !supports_environment(&version) {
         return Err(io::Error::other(format!(
-            "--tmux requires tmux 3.7 or newer for focus-follows-mouse (version check returned {:?})",
+            "--tmux requires tmux 3.2 or newer (version check returned {:?})",
             version.trim(),
         )));
     }
+    let hover = supports_hover(&version);
 
     let socket = socket_name(window_id);
     #[cfg(target_os = "macos")]
     let clipboard = macos_clipboard_config();
     #[cfg(not(target_os = "macos"))]
     let clipboard: Option<String> = None;
-    let args = session_args(socket, pane_program(command, configured_shell), clipboard.as_deref());
+    let notify_exe = std::env::current_exe().ok().and_then(|exe| exe.into_os_string().into_string().ok());
+    let args = session_args(
+        socket,
+        pane_program(command, configured_shell),
+        clipboard.as_deref(),
+        window_id,
+        notify_exe.as_deref(),
+        hover,
+    );
     Ok(Shell::new(executable, args))
 }
 
-fn socket_name(window_id: u64) -> String {
+pub fn socket_name(window_id: u64) -> String {
     format!("alacritty-{}-{window_id}", process::id())
 }
 
@@ -92,7 +103,7 @@ fn close_pane(socket: &str, mut run: impl FnMut(&[&str]) -> io::Result<String>) 
 }
 
 /// Run only against the private server belonging to a Triterm window.
-fn menu_run(window_id: u64, args: &[&str]) -> io::Result<String> {
+pub fn menu_run(window_id: u64, args: &[&str]) -> io::Result<String> {
     #[cfg(target_os = "macos")]
     let executable = executable()?;
     #[cfg(not(target_os = "macos"))]
@@ -105,29 +116,122 @@ fn menu_run(window_id: u64, args: &[&str]) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
+/// Path of the tmux binary used for managed sessions.
+pub fn tmux_executable() -> io::Result<String> {
+    #[cfg(target_os = "macos")]
+    return executable();
+    #[cfg(not(target_os = "macos"))]
+    Ok(String::from("tmux"))
+}
+
+const DEFAULT_MENU_PANES: usize = 128;
+const DEFAULT_MENU_LINES: usize = 2000;
+
+/// Limit read from the environment so agent-heavy setups can raise it.
+fn menu_limit(name: &str, default: usize) -> usize {
+    std::env::var(name).ok().and_then(|value| value.parse().ok()).filter(|n| *n > 0).unwrap_or(default)
+}
+
 pub fn menu_entries(window: winit::window::WindowId) -> io::Result<Vec<crate::menu::Entry>> {
     let id = window.into();
-    let panes = menu_run(id, &["list-panes", "-a", "-F",
-        "#{pane_id}\t#{session_name}:#{window_index}.#{pane_index}\t#{pane_title}\t#{pane_current_path}\t#{pane_current_command}"])?;
+    let max_panes = menu_limit("TRITERM_MENU_PANES", DEFAULT_MENU_PANES);
+    let lines = menu_limit("TRITERM_MENU_LINES", DEFAULT_MENU_LINES);
+    let panes = menu_run(id, &["list-panes", "-a", "-F", PANE_FORMAT])?;
+    let mut infos: Vec<PaneInfo> = panes.lines().filter_map(PaneInfo::parse).collect();
+    let total = infos.len();
+    infos.truncate(max_panes);
+
+    // Capture panes concurrently: each capture is a separate tmux process, so the
+    // sequential cost grew linearly with the number of agent sessions.
+    let start = format!("-{lines}");
+    let captures: Vec<String> = std::thread::scope(|scope| {
+        let handles: Vec<_> = infos
+            .iter()
+            .map(|info| {
+                let start = start.as_str();
+                scope.spawn(move || {
+                    menu_run(id, &["capture-pane", "-p", "-t", &info.id, "-S", start])
+                })
+            })
+            .collect();
+        handles.into_iter().map(|handle| handle.join().ok().and_then(Result::ok).unwrap_or_default()).collect()
+    });
+
     let mut entries = Vec::new();
-    for line in panes.lines().take(128) {
-        let mut fields = line.splitn(2, '\t');
-        let pane = fields.next().unwrap_or_default();
-        if !valid_pane(pane) {
-            continue;
-        }
-        let metadata = fields.next().unwrap_or_default();
-        let capture = menu_run(id, &["capture-pane", "-p", "-t", pane, "-S", "-2000"])?;
+    for (info, capture) in infos.into_iter().zip(captures) {
         entries.push(crate::menu::Entry {
-            label: format!("Pane: {}", metadata.replace('\t', " | ")),
+            label: info.label(),
             context: capture,
-            target: crate::menu::Target::Pane(window, pane.into()),
+            target: crate::menu::Target::Pane(window, info.id),
+        });
+    }
+    if total > max_panes {
+        entries.push(crate::menu::Entry {
+            label: format!(
+                "Note: {} more panes not shown (raise TRITERM_MENU_PANES, now {max_panes})",
+                total - max_panes
+            ),
+            context: String::new(),
+            target: crate::menu::Target::Note,
         });
     }
     Ok(entries)
 }
 
-fn valid_pane(pane: &str) -> bool {
+/// Format shared by the menu and `triterm panes list`. Fields are tab separated.
+pub const PANE_FORMAT: &str = "#{pane_id}\t#{session_name}:#{window_index}.#{pane_index}\t#{pane_title}\t#{pane_current_path}\t#{pane_current_command}\t#{window_bell_flag}\t#{window_activity}\t#{@triterm_tag}\t#{pane_active}\t#{pane_pid}";
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct PaneInfo {
+    pub id: String,
+    pub location: String,
+    pub title: String,
+    pub path: String,
+    pub command: String,
+    pub attention: bool,
+    pub last_activity: u64,
+    pub tag: String,
+    pub active: bool,
+    pub pid: u32,
+}
+
+impl PaneInfo {
+    pub fn parse(line: &str) -> Option<Self> {
+        let mut fields = line.splitn(10, '\t');
+        let id = fields.next()?;
+        if !valid_pane(id) {
+            return None;
+        }
+        let mut next = || fields.next().unwrap_or_default().to_owned();
+        let location = next();
+        let title = next();
+        let path = next();
+        let command = next();
+        let attention = next() == "1";
+        let last_activity = next().parse().unwrap_or(0);
+        let tag = next();
+        let active = next() == "1";
+        let pid = next().parse().unwrap_or(0);
+        Some(Self { id: id.into(), location, title, path, command, attention, last_activity, tag, active, pid })
+    }
+
+    pub fn label(&self) -> String {
+        let mut label = format!(
+            "Pane{}: {} | {} | {} | {}",
+            if self.attention { " [attention]" } else { "" },
+            self.location,
+            self.title,
+            self.path,
+            self.command
+        );
+        if !self.tag.is_empty() {
+            label.push_str(&format!(" | tag:{}", self.tag));
+        }
+        label
+    }
+}
+
+pub fn valid_pane(pane: &str) -> bool {
     pane.starts_with('%') && pane.len() > 1 && pane[1..].bytes().all(|byte| byte.is_ascii_digit())
 }
 
@@ -170,6 +274,12 @@ pub fn menu_command(window_id: u64, pane: Option<&str>, command: &str) -> io::Re
         "close" => {
             menu_run(window_id, &["kill-pane", "-t", pane])?;
         },
+        // tmux itself tracks OSC 133 prompt marks (tmux 3.4+) in copy mode.
+        "prev-prompt" | "next-prompt" => {
+            menu_run(window_id, &["copy-mode", "-t", pane])?;
+            let action = if command == "prev-prompt" { "previous-prompt" } else { "next-prompt" };
+            menu_run(window_id, &["send-keys", "-t", pane, "-X", action])?;
+        },
         _ => return Err(io::Error::other("Unknown menu action")),
     }
     Ok(())
@@ -177,7 +287,7 @@ pub fn menu_command(window_id: u64, pane: Option<&str>, command: &str) -> io::Re
 
 /// Launch Services may provide only the system PATH, without Homebrew.
 #[cfg(target_os = "macos")]
-fn executable() -> io::Result<String> {
+pub fn executable() -> io::Result<String> {
     use std::env;
     use std::os::unix::fs::PermissionsExt;
     use std::path::PathBuf;
@@ -233,7 +343,14 @@ fn session_args(
     socket: String,
     program: Option<&Program>,
     clipboard_config: Option<&str>,
+    window_id: u64,
+    notify_exe: Option<&str>,
+    hover: bool,
 ) -> Vec<String> {
+    let session_env = [
+        format!("TRITERM_WINDOW_ID={window_id}"),
+        format!("TRITERM_TMUX_SOCKET={socket}"),
+    ];
     let mut args = vec![String::from("-L"), socket];
     args.extend(
         [
@@ -247,11 +364,6 @@ fn session_args(
             "on",
             ";",
             "set-option",
-            "-g",
-            "focus-follows-mouse",
-            "on",
-            ";",
-            "set-option",
             "-s",
             "exit-unattached",
             "on",
@@ -261,14 +373,47 @@ fn session_args(
             "set-clipboard",
             "on",
             ";",
+            // Attention signals: forward focus, flag windows that ring the bell and let
+            // `triterm panes notify` raise a desktop notification while unfocused.
             "set-option",
-            "-s",
-            "get-clipboard",
-            "off",
+            "-g",
+            "focus-events",
+            "on",
+            ";",
+            "set-option",
+            "-g",
+            "monitor-bell",
+            "on",
+            ";",
+            "set-option",
+            "-g",
+            "bell-action",
+            "any",
             ";",
         ]
         .map(String::from),
     );
+    if hover {
+        // Both options first appeared in tmux 3.7; older servers reject them.
+        args.extend(
+            [
+                "set-option", "-g", "focus-follows-mouse", "on", ";", "set-option", "-s",
+                "get-clipboard", "off", ";",
+            ]
+            .map(String::from),
+        );
+    }
+    if let Some(exe) = notify_exe.filter(|exe| !exe.contains([';', '\n', '\'', '"'])) {
+        args.extend(
+            [
+                String::from("set-hook"),
+                String::from("-g"),
+                String::from("alert-bell"),
+                format!("run-shell -b '\"{exe}\" panes notify'"),
+                String::from(";"),
+            ],
+        );
+    }
 
     if let Some(config) = clipboard_config {
         // The private pane server uses -f /dev/null and never sees the User0 binding
@@ -277,6 +422,9 @@ fn session_args(
     }
     // Hide the status row only on Triterm's private tmux server.
     args.extend(["set-option", "-g", "status", "off", ";", "new-session"].map(String::from));
+    for var in session_env {
+        args.extend([String::from("-e"), var]);
+    }
 
     if let Some(program) = program {
         // tmux invokes a shell for a single command argument. Pass multiple arguments so
@@ -294,6 +442,17 @@ fn session_args(
     }
 
     args
+}
+
+fn tmux_version(version: &str) -> Option<(u32, u32)> {
+    let version = version.trim().strip_prefix("tmux ")?;
+    let (major, minor) = version.split_once('.')?;
+    let minor = minor.trim_end_matches(|ch: char| !ch.is_ascii_digit());
+    Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+fn supports_environment(version: &str) -> bool {
+    tmux_version(version).is_some_and(|version| version >= (3, 2))
 }
 
 fn supports_hover(version: &str) -> bool {
@@ -326,6 +485,11 @@ mod tests {
         let pane = menu_run(id, &["list-panes", "-F", "#{pane_id}"]).unwrap();
         let pane = pane.trim();
         menu_run(id, &["select-pane", "-t", pane, "-T", "menu-unique-metadata"]).unwrap();
+        let ready = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !menu_run(id, &["capture-pane", "-p", "-t", pane]).unwrap().contains("menu-retained-work") {
+            assert!(std::time::Instant::now() < ready, "pane never printed");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         let entries = menu_entries(winit::window::WindowId::from(id)).unwrap();
         assert_eq!(entries.len(), 1);
         assert!(entries[0].context.contains("menu-retained-work"), "capture should include retained work");
@@ -357,13 +521,85 @@ mod tests {
     #[test]
     fn status_is_disabled_before_creating_session() {
         for config in [None, Some("/tmp/triterm clipboard.conf")] {
-            let args = session_args(String::from("status-test"), None, config);
+            let args = session_args(String::from("status-test"), None, config, 7, None, true);
+            let session = args.iter().position(|arg| arg == "new-session").unwrap();
+            assert_eq!(&args[session - 5..=session], ["set-option", "-g", "status", "off", ";", "new-session"]);
             assert_eq!(
-                &args[args.len() - 6..],
-                ["set-option", "-g", "status", "off", ";", "new-session"],
+                &args[session + 1..],
+                ["-e", "TRITERM_WINDOW_ID=7", "-e", "TRITERM_TMUX_SOCKET=status-test"],
             );
             assert!(!args.iter().any(|arg| arg == "MouseDown1StatusRight"));
         }
+    }
+
+    #[test]
+    fn bell_hook_notifies_through_triterm_and_rejects_unsafe_paths() {
+        let args = session_args(String::from("hook"), None, None, 7, Some("/Applications/Triterm.app/triterm"), true);
+        let hook = args.iter().position(|arg| arg == "alert-bell").unwrap();
+        assert_eq!(args[hook + 1], "run-shell -b '\"/Applications/Triterm.app/triterm\" panes notify'");
+        let args = session_args(String::from("hook"), None, None, 7, Some("/tmp/a'; rm -rf ~"), true);
+        assert!(!args.iter().any(|arg| arg == "alert-bell"));
+    }
+
+    #[test]
+    fn older_tmux_keeps_working_without_hover() {
+        for version in ["tmux 3.2", "tmux 3.5a\n", "tmux 3.6"] {
+            assert!(supports_environment(version) && !supports_hover(version), "{version}");
+        }
+        assert!(!supports_environment("tmux 3.1c"));
+        assert!(!supports_environment("tmux next-3.7"));
+        let args = session_args(String::from("old"), None, None, 7, None, false);
+        assert!(!args.iter().any(|arg| arg == "focus-follows-mouse" || arg == "get-clipboard"));
+        let args = session_args(String::from("new"), None, None, 7, None, true);
+        assert!(args.iter().any(|arg| arg == "focus-follows-mouse"));
+    }
+
+    #[test]
+    fn real_tmux_accepts_session_and_exports_addressing() {
+        let Ok(output) = Command::new("tmux").arg("-V").output() else { return };
+        let version = String::from_utf8_lossy(&output.stdout).into_owned();
+        if !supports_environment(&version) {
+            return;
+        }
+        let socket = format!("alacritty-{}-session-test", std::process::id());
+        let out = std::env::temp_dir().join(format!("{socket}.env"));
+        let program = Program::WithArgs {
+            program: String::from("sh"),
+            args: vec![
+                String::from("-c"),
+                format!("printenv TRITERM_WINDOW_ID TRITERM_TMUX_SOCKET > '{}'; sleep 30", out.display()),
+            ],
+        };
+        let args = session_args(socket.clone(), Some(&program), None, 7, Some("/bin/true"), supports_hover(&version));
+        // Detach so the test needs no terminal.
+        let session = args.iter().position(|arg| arg == "new-session").unwrap();
+        let mut args = args;
+        args.insert(session + 1, String::from("-d"));
+        // The app always has an attached client; without one this option would stop the server.
+        let unattached = args.iter().position(|arg| arg == "exit-unattached").unwrap();
+        args[unattached + 1] = String::from("off");
+        let status = Command::new("tmux").args(&args).output().unwrap();
+        let _cleanup = scopeguard(socket.clone(), out.clone());
+        assert!(status.status.success(), "{}", String::from_utf8_lossy(&status.stderr));
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !out.exists() || std::fs::read_to_string(&out).unwrap_or_default().lines().count() < 2 {
+            assert!(std::time::Instant::now() < deadline, "pane never exported its environment");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(std::fs::read_to_string(&out).unwrap(), format!("7\n{socket}\n"));
+        let hooks = Command::new("tmux").args(["-L", &socket, "show-hooks", "-g"]).output().unwrap();
+        assert!(String::from_utf8_lossy(&hooks.stdout).contains("alert-bell"));
+    }
+
+    fn scopeguard(socket: String, file: std::path::PathBuf) -> impl Drop {
+        struct Guard(String, std::path::PathBuf);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                let _ = Command::new("tmux").args(["-L", &self.0, "kill-server"]).output();
+                let _ = std::fs::remove_file(&self.1);
+            }
+        }
+        Guard(socket, file)
     }
 
     #[test]
@@ -378,7 +614,7 @@ mod tests {
 
     #[test]
     fn clipboard_options_precede_session() {
-        let args = session_args(String::from("clipboard-test"), None, None);
+        let args = session_args(String::from("clipboard-test"), None, None, 7, None, true);
         let session = args.iter().position(|arg| arg == "new-session").unwrap();
         for option in [
             ["set-option", "-s", "set-clipboard", "on", ";"],
@@ -386,24 +622,36 @@ mod tests {
         ] {
             assert!(args[..session].windows(option.len()).any(|args| args == option));
         }
-        assert_eq!(args[session..], ["new-session"]);
+        assert_eq!(
+            args[session..],
+            [
+                "new-session",
+                "-e",
+                "TRITERM_WINDOW_ID=7",
+                "-e",
+                "TRITERM_TMUX_SOCKET=clipboard-test"
+            ]
+        );
+        assert!(args.windows(3).any(|w| w == ["set-option", "-g", "monitor-bell"]));
+        assert!(args.windows(3).any(|w| w == ["set-option", "-g", "focus-events"]));
     }
 
     #[test]
     fn installed_clipboard_bridge_precedes_session_without_loading_general_config() {
         let bridge = "/Users/Example User/.local/share/tri2b-terminal/ssh-image-paste/tmux.conf";
-        let args = session_args(String::from("clipboard-test"), None, Some(bridge));
+        let args = session_args(String::from("clipboard-test"), None, Some(bridge), 7, None, true);
         assert_eq!(&args[..4], ["-L", "clipboard-test", "-f", "/dev/null"]);
         assert!(
             args.ends_with(
                 &[
                     "source-file", "-q", "--", bridge, ";", "set-option", "-g", "status", "off",
-                    ";", "new-session",
+                    ";", "new-session", "-e", "TRITERM_WINDOW_ID=7", "-e",
+                    "TRITERM_TMUX_SOCKET=clipboard-test",
                 ]
                 .map(String::from),
             )
         );
-        let args = session_args(String::from("clipboard-test"), None, None);
+        let args = session_args(String::from("clipboard-test"), None, None, 7, None, true);
         assert!(!args.iter().any(|arg| arg == "source-file"));
     }
 
@@ -430,7 +678,7 @@ mod tests {
             program: String::from("printf"),
             args: ["%s", "a b", "literal;", ""].map(String::from).to_vec(),
         };
-        let args = session_args(String::from("test"), Some(&program), None);
+        let args = session_args(String::from("test"), Some(&program), None, 7, None, true);
         assert!(
             args.ends_with(
                 &[

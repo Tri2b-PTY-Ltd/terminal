@@ -416,6 +416,7 @@ impl Processor {
                     self.tmux_menu_command(owner, id, Some(pane), "focus");
                 }
             },
+            MenuTarget::Note => (),
             #[cfg(unix)]
             MenuTarget::PaneAction(id, command) => {
                 if self.windows.get(&id).is_some_and(|window| window.menu_source().1) {
@@ -614,6 +615,16 @@ impl ApplicationHandler<Event> for Processor {
                 // Send JSON config to the socket.
                 if let Ok(mut stream) = stream.try_clone() {
                     ipc::send_reply(&mut stream, SocketReply::GetConfig(config_json));
+                }
+            },
+            #[cfg(unix)]
+            (EventType::IpcCreateWindow(options, stream), _) => {
+                let before: HashSet<WindowId> = self.windows.keys().copied().collect();
+                self.user_event(event_loop, Event::new(EventType::CreateWindow(options), None));
+                // Matches `ALACRITTY_WINDOW_ID` / `TRITERM_WINDOW_ID` in the new window's shell.
+                let created = self.windows.keys().find(|id| !before.contains(id));
+                if let (Some(id), Ok(mut stream)) = (created, stream.try_clone()) {
+                    ipc::send_reply(&mut stream, SocketReply::CreateWindow(u64::from(*id)));
                 }
             },
             (EventType::ConfigReload(path), _) => {
@@ -845,6 +856,9 @@ pub enum EventType {
     IpcConfig(IpcConfig),
     #[cfg(unix)]
     IpcGetConfig(Arc<UnixStream>),
+    /// Create a window and answer the IPC client with the new window's id.
+    #[cfg(unix)]
+    IpcCreateWindow(WindowOptions, Arc<UnixStream>),
     BlinkCursor,
     BlinkCursorTimeout,
     SearchNext,
@@ -2248,7 +2262,10 @@ impl input::Processor<EventProxy, ActionContext<'_, Notifier, EventProxy>> {
                     TerminalEvent::Exit | TerminalEvent::ChildExit(_) | TerminalEvent::Wakeup => (),
                 },
                 #[cfg(unix)]
-                EventType::IpcConfig(_) | EventType::IpcGetConfig(..) | EventType::Shutdown => (),
+                EventType::IpcConfig(_)
+                | EventType::IpcGetConfig(..)
+                | EventType::IpcCreateWindow(..)
+                | EventType::Shutdown => (),
                 EventType::MenuSnapshot(..)
                 | EventType::Message(_)
                 | EventType::ConfigReload(_)

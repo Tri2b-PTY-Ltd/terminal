@@ -43,6 +43,8 @@ mod migrate;
 #[cfg(windows)]
 mod panic;
 #[cfg(unix)]
+mod panes;
+#[cfg(unix)]
 mod polling;
 mod renderer;
 mod scheduler;
@@ -95,6 +97,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     match options.subcommands {
         #[cfg(unix)]
         Some(Subcommands::Msg(options)) => msg(options)?,
+        #[cfg(unix)]
+        Some(Subcommands::Panes(options)) => {
+            if let Err(err) = panes::run(options) {
+                eprintln!("error: {err}");
+                std::process::exit(1);
+            }
+        },
         Some(Subcommands::Migrate(options)) => migrate::migrate(options),
         #[cfg(target_os = "macos")]
         Some(Subcommands::Upgrade) => upgrade::run()?,

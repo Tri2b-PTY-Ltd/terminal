@@ -2026,7 +2026,7 @@ checksum = "b9d12581f227e93f094d3af2ae690a574abb8a2b9b7a96e7cfe9647b2b617678"
 
 [[package]]
 name = "triterm"
-version = "0.19.0"
+version = "1.0.0"
 dependencies = [
  "ahash",
  "alacritty_config",
